@@ -211,8 +211,9 @@ describe("resetting", () => {
 
 describe("the readout", () => {
   it("is x, y and the difference in percent", () => {
-    expect(readout([0.5, 0.75])).toBe("50.00 / 75.00 ( +25.00)");
-    expect(readout([0.8, 0.5])).toBe("80.00 / 50.00 ( -30.00)");
+    expect(readout([0.5, 0.75])).toBe("50.0 / 75.0 (+25.0)");
+    expect(readout([0.8, 0.5])).toBe("80.0 / 50.0 (-30.0)");
+    expect(readout([0.4345, 0.7717])).toBe("43.5 / 77.2 (+33.7)");
   });
 });
 

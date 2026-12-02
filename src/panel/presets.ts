@@ -12,6 +12,7 @@ import { nodeFields, type Node } from "./nodes";
 
 
 export interface PresetRow {
+  /** Upstream's name, which the oracle and the menu's item ids use. */
   readonly name: string;
   /** The pattern the photo's EXIF maker is matched against; "" matches any. */
   readonly maker: string;
@@ -364,6 +365,20 @@ export const MAKER_PRESETS: readonly PresetRow[] = [
     ],
   },
 ];
+
+/** The names whose makers' own capitals a first capital alone doesn't give; upstream spells one camera in the
+ *  EXIF's capitals. */
+const LABELS: Readonly<Record<string, string>> = {
+  "canon eos like": "Canon EOS like",
+  "canon eos like alternate": "Canon EOS like alternate",
+  "sony alpha like": "Sony Alpha like",
+  "kodak easyshare like": "Kodak EasyShare like",
+  "konica minolta like": "Konica Minolta like",
+  "NIKON D7500": "Nikon D7500",
+};
+
+/** The name the Presets menu and the history show, in sentence case as every other option in the panel. */
+export const presetLabel = (p: PresetRow): string => LABELS[p.name] ?? p.name.charAt(0).toUpperCase() + p.name.slice(1);
 
 /** SQL LIKE of SQLite, as darktable's preset menu uses it: `pattern` against the whole of `value`, ASCII case
  *  folded; % is any run of characters and _ exactly one. */

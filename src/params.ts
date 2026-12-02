@@ -47,8 +47,8 @@ function nodeParams(): Record<string, ParamDef> {
   const out: Record<string, ParamDef> = {};
   for (let k = 0; k < MAX_NODES; k++) {
     const node = DEFAULT_NODES[k] ?? [0, 0];
-    out[nodeKey(k, "x")] = { type: "float", default: node[0], min: 0, max: 1, label: `node ${k + 1} x` };
-    out[nodeKey(k, "y")] = { type: "float", default: node[1], min: 0, max: 1, label: `node ${k + 1} y` };
+    out[nodeKey(k, "x")] = { type: "float", default: node[0], min: 0, max: 1, label: `Node ${k + 1} x` };
+    out[nodeKey(k, "y")] = { type: "float", default: node[1], min: 0, max: 1, label: `Node ${k + 1} y` };
   }
   return out;
 }
@@ -57,32 +57,32 @@ function nodeParams(): Record<string, ParamDef> {
 const NODE_PARAMS = nodeParams() as Readonly<Record<NodeKey, Extract<ParamDef, { readonly type: "float" | "int" }>>>;
 
 export const BASE_CURVE_PARAMS = {
-  node_count: { type: "int", default: DEFAULT_NODES.length, min: 0, max: MAX_NODES, label: "nodes" },
-  curve_type: { type: "int", default: 0, min: 0, max: 2, label: "curve type" },
+  node_count: { type: "int", default: DEFAULT_NODES.length, min: 0, max: MAX_NODES, label: "Nodes" },
+  curve_type: { type: "int", default: 0, min: 0, max: 2, label: "Curve type" },
   ...NODE_PARAMS,
-  exposure_fusion: { type: "int", default: 0, min: 0, max: 2, label: "fusion" },
-  exposure_stops: { type: "float", default: 1, min: 0.01, max: 4, label: "exposure shift" },
-  exposure_bias: { type: "float", default: 1, min: -1, max: 1, label: "exposure bias" },
-  preserve_colors: { type: "int", default: 0, min: 0, max: 6, label: "preserve colours" },
-  workflow_mode: { type: "int", default: 3, min: 0, max: 3, label: "workflow mode" },
-  shadow_lift: { type: "float", default: 0, min: 0, max: 2, label: "shadow correction" },
-  highlight_gain: { type: "float", default: 1, min: 0, max: 2, label: "highlight gain" },
-  ucs_saturation_balance: { type: "float", default: 0.2, min: -0.75, max: 0.75, label: "balance saturation ucs" },
-  saturation_boost: { type: "float", default: 0, min: -1, max: 1, label: "saturation boost ucs" },
-  gamut_strength: { type: "float", default: 0, min: 0, max: 1, label: "compression smoothness" },
-  highlight_corr: { type: "float", default: 0, min: -1, max: 1, label: "highlight hue/sat" },
-  color_space: { type: "int", default: 2, min: 0, max: 2, label: "colour space" },
-  color_look: { type: "int", default: 0, min: 0, max: 10, label: "colour look" },
-  look_opacity: { type: "float", default: 1, min: 0, max: 1, label: "look opacity" },
-  use_rolloff: { type: "float", default: 0, min: 0, max: 1, label: "highlight roll-off" },
-  contrast_brilliance_power: { type: "float", default: 1, min: 0.75, max: 1.25, label: "contrast" },
-  purity_boost: { type: "float", default: 0, min: -0.5, max: 1, label: "purity boost" },
-  gamut_threshold_c: { type: "float", default: 0.15, min: 0, max: 1, label: "threshold cyan" },
-  gamut_threshold_m: { type: "float", default: 0.15, min: 0, max: 1, label: "threshold magenta" },
-  gamut_threshold_y: { type: "float", default: 0.15, min: 0, max: 1, label: "threshold yellow" },
-  gamut_limit_c: { type: "float", default: 0.2, min: 0, max: 1, label: "limit cyan" },
-  gamut_limit_m: { type: "float", default: 0.3, min: 0, max: 1, label: "limit magenta" },
-  gamut_limit_y: { type: "float", default: 0.2, min: 0, max: 1, label: "limit yellow" },
+  exposure_fusion: { type: "int", default: 0, min: 0, max: 2, label: "Fusion" },
+  exposure_stops: { type: "float", default: 1, min: 0.01, max: 4, label: "Shift" },
+  exposure_bias: { type: "float", default: 1, min: -1, max: 1, label: "Bias" },
+  preserve_colors: { type: "int", default: 0, min: 0, max: 6, label: "Preserve colours" },
+  workflow_mode: { type: "int", default: 3, min: 0, max: 3, label: "Workflow mode" },
+  shadow_lift: { type: "float", default: 0, min: 0, max: 2, label: "Shadows" },
+  highlight_gain: { type: "float", default: 1, min: 0, max: 2, label: "Highlights" },
+  ucs_saturation_balance: { type: "float", default: 0.2, min: -0.75, max: 0.75, label: "Balance" },
+  saturation_boost: { type: "float", default: 0, min: -1, max: 1, label: "Saturation" },
+  gamut_strength: { type: "float", default: 0, min: 0, max: 1, label: "Smoothness" },
+  highlight_corr: { type: "float", default: 0, min: -1, max: 1, label: "Hue/sat" },
+  color_space: { type: "int", default: 2, min: 0, max: 2, label: "Colour space" },
+  color_look: { type: "int", default: 0, min: 0, max: 10, label: "Colour look" },
+  look_opacity: { type: "float", default: 1, min: 0, max: 1, label: "Look opacity" },
+  use_rolloff: { type: "float", default: 0, min: 0, max: 1, label: "Roll-off" },
+  contrast_brilliance_power: { type: "float", default: 1, min: 0.75, max: 1.25, label: "Contrast" },
+  purity_boost: { type: "float", default: 0, min: -0.5, max: 1, label: "Purity" },
+  gamut_threshold_c: { type: "float", default: 0.15, min: 0, max: 1, label: "Threshold C" },
+  gamut_threshold_m: { type: "float", default: 0.15, min: 0, max: 1, label: "Threshold M" },
+  gamut_threshold_y: { type: "float", default: 0.15, min: 0, max: 1, label: "Threshold Y" },
+  gamut_limit_c: { type: "float", default: 0.2, min: 0, max: 1, label: "Limit C" },
+  gamut_limit_m: { type: "float", default: 0.3, min: 0, max: 1, label: "Limit M" },
+  gamut_limit_y: { type: "float", default: 0.2, min: 0, max: 1, label: "Limit Y" },
 } as const satisfies ParamTable;
 
 export type BaseCurveParams = ParamValues<typeof BASE_CURVE_PARAMS>;
@@ -113,7 +113,7 @@ export const COLOUR_LOOKS = [
 ] as const;
 
 /** color_space values (L4369-4372): they pick the luminance coefficients only. */
-export const COLOUR_SPACES = ["sRGB (Rec.709)", "AdobeRGB", "Rec.2020"] as const;
+export const COLOUR_SPACES = ["sRGB (Rec.709)", "Adobe RGB", "Rec.2020"] as const;
 
 /** exposure_fusion values (L4211-4214). */
 export const FUSION_OPTIONS = ["none", "two exposures", "three exposures"] as const;

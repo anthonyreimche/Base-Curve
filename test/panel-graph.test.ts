@@ -11,6 +11,7 @@ import { activate } from "../src/index";
 import { readBag, toBag } from "../src/panel/model";
 import { nodeFields, readNodes } from "../src/panel/nodes";
 import { drawGraph } from "../src/panel/Graph";
+import { GRAPH_KEYS_TIP, GRAPH_TIP } from "../src/panel/controls";
 import { plotPoint, plotRect } from "../src/panel/graph-model";
 import { CAMERA_PRESETS, MAKER_PRESETS } from "../src/panel/presets";
 import { store } from "../src/panel/store";
@@ -19,7 +20,7 @@ import { fakeApi, type Rig, type RigOptions } from "./support/fake-api";
 
 let rig: Rig;
 
-/** A canvas context that records the drawing calls. */
+/** A canvas context that records the drawing calls, and each style set as a `set:<name>` call. */
 function recorder() {
   const calls: [string, ...unknown[]][] = [];
   const ctx = new Proxy({} as Record<string, unknown>, {
@@ -29,6 +30,7 @@ function recorder() {
     },
     set: (target, name: string, value) => {
       target[name] = value;
+      calls.push([`set:${name}`, value]);
       return true;
     },
   });
@@ -53,6 +55,7 @@ function mount(o: RigOptions = {}) {
 }
 
 const canvas = () => screen.getByRole("application", { name: "Base curve" }) as HTMLCanvasElement;
+const styles = (name: string) => drawn.calls.filter((c) => c[0] === `set:${name}`).map((c) => c[1]);
 const bag = () => rig.develop.getState().paramBag;
 const params = () => readBag(bag());
 const nodes = () => readNodes(params());
@@ -70,7 +73,7 @@ const up = () => fireEvent.pointerUp(canvas(), { pointerId: 1 });
 describe("what the graph draws", () => {
   const frame = (v: Partial<Parameters<typeof drawGraph>[4]> = {}) => {
     const r = recorder();
-    const ink = { fg: "fg", faint: "faint", pick: "pick" };
+    const ink = { fg: "fg", faint: "faint", pick: "pick", font: "10px sans-serif" };
     drawGraph(r.ctx, 240, 240, ink, { nodes: [[0, 0], [0.5, 0.5], [1, 1]], type: 0, scale: 0, selected: -1, picked: null, cursor: null, ...v });
     return r.calls;
   };
@@ -89,7 +92,7 @@ describe("what the graph draws", () => {
     expect(count(calls, "fill")).toBe(1);
     const arcs = calls.filter((c) => c[0] === "arc");
     expect(arcs.map((a) => a[3])).toEqual([3, 5, 3]);
-    expect(calls.find((c) => c[0] === "fillText")?.[1]).toBe("50.00 / 75.00 ( +25.00)");
+    expect(calls.find((c) => c[0] === "fillText")?.[1]).toBe("50.0 / 75.0 (+25.0)");
   });
 
   it("draws the picked luminance as a line at its log position, and nothing for 0", () => {
@@ -126,7 +129,7 @@ describe("hovering", () => {
     mount();
     move(0.5, 0.5);
     expect(store().getState().selected).toBe(1);
-    expect(drawn.calls.filter((c) => c[0] === "fillText").pop()?.[1]).toBe("50.00 / 50.00 ( +0.00)");
+    expect(drawn.calls.filter((c) => c[0] === "fillText").pop()?.[1]).toBe("50.0 / 50.0 (+0.0)");
     move(0.3, 0.8);
     expect(store().getState().selected).toBe(-1);
   });
@@ -159,6 +162,15 @@ describe("dragging a node", () => {
     expect(nodes()[1][1]).toBeCloseTo(0.6, 9);
   });
 
+  it("writes only the node it moves, so History lists no unchanged node", () => {
+    mount();
+    move(0.5, 0.5);
+    down(0.5, 0.5);
+    fireEvent.pointerMove(canvas(), { ...at(0.6, 0.55), buttons: 1 });
+    up();
+    expect(Object.keys(bag()).sort()).toEqual([`${BASE_CURVE_ID}.n1x`, `${BASE_CURVE_ID}.n1y`]);
+  });
+
   it("deletes a middle node dragged past a neighbour, still as one step, and the press adds nothing after", () => {
     mount();
     move(0.5, 0.5);
@@ -169,7 +181,7 @@ describe("dragging a node", () => {
     fireEvent.pointerMove(canvas(), { ...at(0.8, 0.9), buttons: 1 });
     expect(params().node_count).toBe(2);
     up();
-    expect(rig.commits).toEqual(["Curve"]);
+    expect(rig.commits).toEqual(["Delete node"]);
   });
 
   it("stops an end node short of its neighbour", () => {
@@ -182,7 +194,7 @@ describe("dragging a node", () => {
     expect(nodes()[0][0]).toBeLessThan(nodes()[1][0]);
   });
 
-  it("adds a node when a drag starts on empty space, takes it along, and commits once", () => {
+  it("adds a node when a drag starts on empty space, takes it along, and commits one Add node step, as Ctrl+click and Enter name it", () => {
     mount();
     move(0.25, 0.8);
     down(0.25, 0.8);
@@ -193,7 +205,7 @@ describe("dragging a node", () => {
     expect(params().node_count).toBe(4);
     expect(nodes()[1][0]).toBeCloseTo(0.3, 2);
     up();
-    expect(rig.commits).toEqual(["Curve"]);
+    expect(rig.commits).toEqual(["Add node"]);
   });
 
   it("adds nothing past 20 nodes", () => {
@@ -312,6 +324,26 @@ describe("double-click", () => {
   });
 });
 
+describe("the graph's ink", () => {
+  it("is the theme's text, subtle border and warning colours, and its small text in the interface's font", () => {
+    mount();
+    act(() => store().getState().setSelected(1));
+    act(() => store().getState().setPicked(0.2));
+    expect(styles("strokeStyle")).toEqual(expect.arrayContaining(["rgb(244, 244, 244)", "rgb(74, 74, 74)", "rgb(243, 156, 18)"]));
+    expect(styles("font")).toContain("10px Inter, sans-serif");
+  });
+
+  it("follows a theme change", () => {
+    mount();
+    drawn.calls.length = 0;
+    act(() => rig.resolved.setState({ textPrimary: "rgb(20, 20, 20)", borderSubtle: "rgb(200, 200, 200)", textXs: "12px" }));
+    act(() => store().getState().setSelected(1));
+    expect(styles("strokeStyle")).toEqual(expect.arrayContaining(["rgb(20, 20, 20)", "rgb(200, 200, 200)"]));
+    expect(styles("strokeStyle")).not.toContain("rgb(244, 244, 244)");
+    expect(styles("font")).toContain("12px Inter, sans-serif");
+  });
+});
+
 describe("the wheel over the graph", () => {
   // A wheel carries the pointer's place, which is what picks the node: by default, the middle one.
   const wheel = (init: object = {}) => fireEvent.wheel(canvas(), { deltaY: -100, ...at(0.5, 0.5), ...init });
@@ -402,6 +434,14 @@ describe("the wheel over the graph", () => {
     const ev = raw({ deltaY: -100, shiftKey: true, ...at(0.3, 0.9) });
     expect(ev.defaultPrevented).toBe(true);
     expect(nodes()[1][1]).toBeCloseTo(0.501, 9);
+  });
+
+  it("counts its notches with the host's wheel steps", () => {
+    mount();
+    move(0.5, 0.5);
+    wheel({ shiftKey: true });
+    expect(rig.wheelSteps.made).toBeGreaterThan(0);
+    expect(rig.wheelSteps.pushed).toBe(1);
   });
 
   it("leaves Ctrl+wheel to zoom", () => {
@@ -510,21 +550,76 @@ describe("the keyboard and focus", () => {
     expect(store().getState().selected).toBe(2);
   });
 
-  it("walks the nodes with [ and ], and stops at the ends", () => {
+  // The core's node curves (CurveEditor, NodeCurveEditor): Page Up and Page Down select the next or previous point,
+  // Home and End the first or last, Enter adds one and Delete removes one.
+  it("walks the nodes with Page Up and Page Down as the core's curves do, and stops at the ends", () => {
     mount({ bag: toBag(nodeFields([[0, 0], [0.2, 0.3], [0.6, 0.7], [1, 1]])) });
     act(() => canvas().focus());
     expect(store().getState().selected).toBe(2);
-    key("]");
+    key("PageUp");
     expect(store().getState().selected).toBe(3);
-    key("]");
+    key("PageUp");
     expect(store().getState().selected).toBe(3);
-    key("[");
-    key("[");
-    key("[");
-    key("[");
+    for (let i = 0; i < 4; i++) key("PageDown");
     expect(store().getState().selected).toBe(0);
-    key("]");
+    key("PageUp");
     expect(store().getState().selected).toBe(1);
+    key("End");
+    expect(store().getState().selected).toBe(3);
+    key("Home");
+    expect(store().getState().selected).toBe(0);
+  });
+
+  it("keeps Page Up, Page Down, Home and End from scrolling the dock while the graph has focus", () => {
+    mount();
+    act(() => canvas().focus());
+    for (const k of ["PageUp", "PageDown", "Home", "End", "Enter", "Delete"]) {
+      const ev = new KeyboardEvent("keydown", { key: k, cancelable: true, bubbles: true });
+      canvas().dispatchEvent(ev);
+      expect(ev.defaultPrevented, k).toBe(true);
+    }
+  });
+
+  it("adds a node on the curve after the selected one with Enter, as one step", () => {
+    mount({ bag: toBag(nodeFields([[0, 0], [0.4, 0.6], [1, 1]])) });
+    act(() => canvas().focus());
+    act(() => store().getState().setSelected(1));
+    key("Enter");
+    expect(nodes()).toHaveLength(4);
+    expect(nodes()[2][0]).toBeCloseTo(0.7, 9);
+    expect(store().getState().selected).toBe(2);
+    expect(rig.commits).toEqual(["Add node"]);
+  });
+
+  it("deletes the selected middle node with Delete and selects the one before, as one step", () => {
+    mount({ bag: toBag(nodeFields([[0, 0], [0.2, 0.3], [0.6, 0.7], [1, 1]])) });
+    act(() => canvas().focus());
+    expect(store().getState().selected).toBe(2);
+    key("Delete");
+    expect(nodes()).toEqual([[0, 0], [0.2, 0.3], [1, 1]]);
+    expect(store().getState().selected).toBe(1);
+    expect(rig.commits).toEqual(["Delete node"]);
+    key("Backspace");
+    expect(nodes()).toEqual([[0, 0], [1, 1]]);
+    expect(rig.commits).toEqual(["Delete node", "Delete node"]);
+  });
+
+  it("puts an end node back in its corner with Delete, as right-click does", () => {
+    mount({ bag: toBag(nodeFields([[0, 0.1], [0.5, 0.5], [1, 0.9]])) });
+    act(() => canvas().focus());
+    key("End");
+    key("Delete");
+    expect(nodes()[2]).toEqual([1, 1]);
+    expect(store().getState().selected).toBe(2);
+    expect(rig.commits).toEqual(["Reset node"]);
+  });
+
+  it("commits a waiting run of arrow presses before the key that adds a node", () => {
+    mount();
+    act(() => canvas().focus());
+    key("ArrowUp");
+    key("Enter");
+    expect(rig.commits).toEqual(["Curve", "Add node"]);
   });
 
   it("moves the node it selected with the arrows", () => {
@@ -532,7 +627,7 @@ describe("the keyboard and focus", () => {
     act(() => canvas().focus());
     key("ArrowUp");
     expect(nodes()[1][1]).toBeCloseTo(0.501, 9);
-    key("]");
+    key("PageUp");
     key("ArrowDown", { shiftKey: true });
     expect(nodes()[2][1]).toBeCloseTo(0.99, 9);
   });
@@ -549,7 +644,7 @@ describe("the keyboard and focus", () => {
   it("answers no key unless the graph has focus: nothing listens on the page", () => {
     mount();
     act(() => store().getState().setSelected(1));
-    for (const k of ["[", "]", "ArrowUp"]) {
+    for (const k of ["PageUp", "PageDown", "ArrowUp"]) {
       const ev = new KeyboardEvent("keydown", { key: k, cancelable: true, bubbles: true });
       document.body.dispatchEvent(ev);
       expect(ev.defaultPrevented).toBe(false);
@@ -558,11 +653,11 @@ describe("the keyboard and focus", () => {
     expect(nodes()[1][1]).toBe(0.5);
   });
 
-  it("leaves [ and ] with a modifier to the app", () => {
+  it("leaves the selection and editing keys with a modifier to the app", () => {
     mount();
     act(() => canvas().focus());
     for (const init of [{ ctrlKey: true }, { altKey: true }, { metaKey: true }]) {
-      const ev = new KeyboardEvent("keydown", { key: "]", cancelable: true, bubbles: true, ...init });
+      const ev = new KeyboardEvent("keydown", { key: "PageUp", cancelable: true, bubbles: true, ...init });
       canvas().dispatchEvent(ev);
       expect(ev.defaultPrevented).toBe(false);
     }
@@ -583,6 +678,55 @@ describe("the keyboard and focus", () => {
   it("is an application for assistive technology, with its own role description", () => {
     mount();
     expect(canvas().getAttribute("aria-roledescription")).toBe("curve graph");
+  });
+
+  // The core's window shortcuts (photo stepping, the Filmstrip's culling keys) see a key before the graph does
+  // and defer only to a target that opts in with data-keyboard-capture (isEditableTarget).
+  it("opts into the core's keyboard capture, so the app's arrow and bracket shortcuts leave its keys to it", () => {
+    mount();
+    expect(canvas().hasAttribute("data-keyboard-capture")).toBe(true);
+  });
+});
+
+describe("Keyboard canvas editing off", () => {
+  const image = () => screen.getByRole("img", { name: "Base curve" }) as HTMLCanvasElement;
+
+  it("leaves the graph out of the keyboard, as the core tone curve does: no focus, no capture, no keys", () => {
+    mount({ keyboardCanvasEditing: false });
+    const el = image();
+    expect(el.hasAttribute("tabindex")).toBe(false);
+    expect(el.hasAttribute("data-keyboard-capture")).toBe(false);
+    fireEvent.pointerMove(el, { ...at(0.5, 0.5), buttons: 0 });
+    expect(store().getState().selected).toBe(1);
+    const ev = new KeyboardEvent("keydown", { key: "ArrowUp", cancelable: true, bubbles: true });
+    el.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+    expect(nodes()[1][1]).toBe(0.5);
+    fireEvent.keyDown(el, { key: "PageUp" });
+    expect(store().getState().selected).toBe(1);
+  });
+
+  it("still edits with the pointer, and Shift+wheel moves the node under it", () => {
+    mount({ keyboardCanvasEditing: false });
+    fireEvent.pointerMove(image(), { ...at(0.5, 0.5), buttons: 0 });
+    fireEvent.wheel(image(), { deltaY: -100, shiftKey: true, ...at(0.5, 0.5) });
+    expect(nodes()[1][1]).toBeCloseTo(0.501, 9);
+  });
+
+  it("names its keys in the tooltip only while they work", () => {
+    mount({ keyboardCanvasEditing: false });
+    expect(image().title).toBe(GRAPH_TIP);
+    act(() => rig.keyboard.setState({ canvasEditing: true }));
+    expect(canvas().title).toBe(`${GRAPH_TIP}\n${GRAPH_KEYS_TIP}`);
+  });
+
+  it("follows the setting as it changes", () => {
+    mount({ keyboardCanvasEditing: false });
+    act(() => rig.keyboard.setState({ canvasEditing: true }));
+    expect(canvas().hasAttribute("data-keyboard-capture")).toBe(true);
+    expect(canvas().tabIndex).toBe(0);
+    act(() => rig.keyboard.setState({ canvasEditing: false }));
+    expect(image().hasAttribute("data-keyboard-capture")).toBe(false);
   });
 });
 

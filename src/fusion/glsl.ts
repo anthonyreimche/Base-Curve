@@ -248,10 +248,6 @@ vec3 bfReduceInput(ivec2 frame, ivec2 at, int e) {
   }
   return sum;
 }
-vec4 bfG1(ivec2 frame, ivec2 at, int e) {
-  if (e >= bfExposures()) return vec4(0.0);
-  return bfStore(vec4(bfReduceInput(frame, at, e), 0.0));
-}
 // Level 0's weights, four (pixel, slot) values a texel, behind the sentinel.
 vec4 bfW0(ivec2 frame, ivec2 q) {
   if (q.y == 0) return vec4(${SENTINEL});
@@ -275,11 +271,8 @@ vec4 bfW0(ivec2 frame, ivec2 q) {
   }
   return bfStore(r);
 }
-// A1: G_1,e again from the input (G1's own block is two draws back), and
-// w_1,e reduced from level 0's weights.
-vec4 bfW1(ivec2 frame, ivec2 at, int e) {
-  if (e >= bfExposures()) return vec4(0.0);
-  vec3 g = bfReduceInput(frame, at, e);
+// w_1,e: gauss_reduce of level 0's weights, slot e.
+float bfReduceW0(ivec2 frame, ivec2 at, int e) {
   float w = 0.0;
   for (int j = 0; j < 5; j++) {
     int y = bfMirror(2 * at.y + j - 2, frame.y);
@@ -292,6 +285,16 @@ vec4 bfW1(ivec2 frame, ivec2 at, int e) {
     }
     w += bfTap(j) * row;
   }
+  return w;
+}
+// G1 stores G_1,e; A1 stores it again (G1's own block is two draws back by
+// then) with w_1,e. One function for both, so the program holds one copy of
+// the 25 curved taps.
+vec4 bfLevelOne(ivec2 frame, ivec2 at, int e, bool weighted) {
+  if (e >= bfExposures()) return vec4(0.0);
+  vec3 g = bfReduceInput(frame, at, e);
+  float w = 0.0;
+  if (weighted) w = bfReduceW0(frame, at, e);
   return bfStore(vec4(g, w));
 }
 // A_k: gauss_reduce of slot e of level k - 1, colour and weight.
@@ -346,8 +349,8 @@ vec4 bfAssemble(ivec2 frame, int levels, int k, ivec2 at, int e) {
 vec4 bfFinal(ivec2 frame, int levels, ivec2 q) {
   vec3 work = bfWork(q);
   float norm = bfNorm();
-  if (!(fetchPrev4(ivec2(0)).x > 1.25 && bfFits(frame, levels))) return vec4(bfStore(vec4(bcApplyCurve(work, 1.0, norm), 1.0)).rgb, 1.0);
-  int exposures = bfExposures();
+  bool fused = fetchPrev4(ivec2(0)).x > 1.25 && bfFits(frame, levels);
+  int exposures = fused ? bfExposures() : 1;
   ivec2 size1;
   int start1;
   bfLevel(frame, 1, size1, start1);
@@ -358,10 +361,14 @@ vec4 bfFinal(ivec2 frame, int levels, ivec2 q) {
   float weight = 0.0;
   vec3 out1 = vec3(0.0);
   for (int s = 0; s < 3; s++) {
+    vec3 c0 = vec3(0.0);
+    if (s < exposures) {
+      c0 = bcApplyCurve(work, fused ? bfMul(s) : 1.0, norm);
+      if (!fused) return vec4(bfStore(vec4(c0, 1.0)).rgb, 1.0);
+    }
     vec4 x = bfExpand(start2, size1.x, q, frame, s, frame.x);
     out1 += x.w * bfOneHot(s).xyz;
     if (s < exposures) {
-      vec3 c0 = bcApplyCurve(work, bfMul(s), norm);
       vec3 lap = c0 - x.rgb;
       float w = bfFeatures(c0) * bfContrast(lap);
       comb += w * lap;
@@ -373,11 +380,10 @@ vec4 bfFinal(ivec2 frame, int levels, ivec2 q) {
 }
 `;
 
-/** One call site each; a draw runs one of them. */
+/** One call site each; a draw runs one of them, G1 and W1 both levelOne. */
 export const FUSION_STEP_CALLS = {
-  g1: "c = bfG1(frame, at, e);",
+  levelOne: `c = bfLevelOne(frame, at, e, kind == ${STEP.w1});`,
   w0: "c = bfW0(frame, q);",
-  w1: "c = bfW1(frame, at, e);",
   build: "c = bfBuild(frame, level, at, e);",
   assemble: "c = bfAssemble(frame, levels, level, at, e);",
   final: "c = bfFinal(frame, levels, q);",
@@ -408,10 +414,8 @@ if (kind == ${STEP.final}) {
       int p = rel / 3;
       int e = rel - 3 * p;
       ivec2 at = ivec2(p - (p / size.x) * size.x, p / size.x);
-      if (kind == ${STEP.g1}) {
-        ${FUSION_STEP_CALLS.g1}
-      } else if (kind == ${STEP.w1}) {
-        ${FUSION_STEP_CALLS.w1}
+      if (kind == ${STEP.g1} || kind == ${STEP.w1}) {
+        ${FUSION_STEP_CALLS.levelOne}
       } else if (kind == ${STEP.build}) {
         ${FUSION_STEP_CALLS.build}
       } else {

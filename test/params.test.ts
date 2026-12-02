@@ -12,6 +12,7 @@ import {
   curveNodes,
   nodeKey,
 } from "../src/params";
+import { FUSION_SELECT, LOOK_SELECT, PRESERVE_SELECT, SLIDERS, SPACE_SELECT, WORKFLOW_SELECT } from "../src/panel/controls";
 import raw from "./reference/fixtures.json";
 
 const scene = (raw as unknown as { sceneDefaults: Record<string, number | number[][]> }).sceneDefaults;
@@ -85,13 +86,22 @@ describe("params", () => {
 
   it("labels every param, in Canadian spelling where the words are ours", () => {
     for (const [k, d] of Object.entries(BASE_CURVE_PARAMS)) expect(d.label.length, k).toBeGreaterThan(0);
-    expect(BASE_CURVE_PARAMS.preserve_colors.label).toBe("preserve colours");
-    expect(BASE_CURVE_PARAMS.color_look.label).toBe("colour look");
-    expect(BASE_CURVE_PARAMS.color_space.label).toBe("colour space");
-    expect(BASE_CURVE_PARAMS.shadow_lift.label).toBe("shadow correction");
-    expect(BASE_CURVE_PARAMS.gamut_strength.label).toBe("compression smoothness");
-    expect(BASE_CURVE_PARAMS.n4y.label).toBe("node 5 y");
     for (const d of Object.values(BASE_CURVE_PARAMS)) expect(d.label).not.toMatch(/\bcolor/);
+  });
+
+  // History names a changed value by its registered label, beside the step the panel names with the control's own
+  // label: the two read the same, in sentence case, with no jargon.
+  it("labels each param as the panel labels its control", () => {
+    for (const s of Object.values(SLIDERS)) expect(BASE_CURVE_PARAMS[s.key].label, s.key).toBe(s.short);
+    for (const s of [PRESERVE_SELECT, WORKFLOW_SELECT, LOOK_SELECT, FUSION_SELECT, SPACE_SELECT]) {
+      expect(BASE_CURVE_PARAMS[s.key].label, s.key).toBe(s.label);
+    }
+    expect(BASE_CURVE_PARAMS.n4y.label).toBe("Node 5 y");
+    expect(BASE_CURVE_PARAMS.n0x.label).toBe("Node 1 x");
+    for (const [k, d] of Object.entries(BASE_CURVE_PARAMS)) {
+      expect(d.label, k).toMatch(/^[A-Z]/);
+      expect(d.label, k).not.toMatch(/\bucs\b/i);
+    }
   });
 
   it("names the combobox entries upstream's way", () => {

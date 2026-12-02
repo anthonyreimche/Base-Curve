@@ -33,8 +33,9 @@ describe("the bag", () => {
 });
 
 describe("the default methods", () => {
-  it("are upstream's three scene workflows and the display method", () => {
-    expect(DEFAULT_METHODS.map((m) => m.value)).toEqual(["kinematic", "dynamic", "cinematic", "display"]);
+  it("are the display method and upstream's three scene workflows, in the Workflow mode menu's order", () => {
+    expect(DEFAULT_METHODS.map((m) => m.value)).toEqual(["display", "kinematic", "dynamic", "cinematic"]);
+    expect(DEFAULT_METHODS.map((m) => m.mode)).toEqual([0, 1, 2, 3]);
   });
 
   it("start a scene method from the oracle's scene defaults", () => {

@@ -2,7 +2,7 @@
 //
 // Christian Bouhon's libre-dt-lab base curve as a display transform. The core
 // runs its derive on the main thread and binds the results; its GLSL is
-// per-pixel, with exposure fusion as its pre-pass. The "Base curve" panel
+// per-pixel, with exposure fusion as its pre-pass. The "Base Curve" panel
 // registers beside it here, after the transform, as Parametric Tone Mappers'
 // does, with the overlay that carries its on-image tools.
 

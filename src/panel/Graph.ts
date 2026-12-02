@@ -2,7 +2,7 @@
 //
 // The curve graph (basecurve.c dt_iop_basecurve_draw and its handlers, L2885-3462):
 // the curve the pipe renders, drawn from the same table, on the log axes of
-// the "Scale for graph" slider, with its nodes, the picked luminance and the
+// the "Graph scale" slider, with its nodes, the picked luminance and the
 // pointer's reading on the image. Editing follows graph-model.ts; a drag,
 // a click or a double-click is one undo step, and wheel notches and key presses
 // are one step after 400 ms without another. The wheel moves a node only with
@@ -11,6 +11,7 @@
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactElement } from "react";
 import { MAX_NODES } from "../params";
 import { api, h } from "../runtime";
+import type { ResolvedTokens } from "../safelight";
 import {
   KEY_STEP,
   addOnCurve,
@@ -34,27 +35,28 @@ import {
   type Edit,
   type PlotRect,
 } from "./graph-model";
-import { readBag, resetCurve, toBag } from "./model";
+import { changedBag, readBag, resetCurve } from "./model";
 import { nodeFields, readNodes, type Node } from "./nodes";
 import type { CameraNames } from "./presets";
-import { GRAPH_TIP } from "./controls";
-import { createCommitter, createWheelAccumulator, wheelPixels } from "./schedule";
+import { GRAPH_KEYS_TIP, GRAPH_TIP } from "./controls";
+import { createCommitter } from "./schedule";
 import { store } from "./store";
 
-interface Ink {
+export interface Ink {
   fg: string;
   faint: string;
   pick: string;
+  font: string;
 }
 
-/** The ink follows the resolved surface brightness, so light themes stay legible. */
-function inkFor(canvas: HTMLCanvasElement): Ink {
-  const m = getComputedStyle(canvas).backgroundColor.match(/\d+(?:\.\d+)?/g);
-  const dark = m ? (Number(m[0]) + Number(m[1]) + Number(m[2])) / (3 * 255) < 0.5 : true;
-  return dark
-    ? { fg: "rgba(235, 235, 235, 0.92)", faint: "rgba(235, 235, 235, 0.2)", pick: "rgb(255, 170, 60)" }
-    : { fg: "rgba(25, 25, 25, 0.9)", faint: "rgba(25, 25, 25, 0.2)", pick: "rgb(200, 100, 0)" };
-}
+/** The theme's colours for the graph: text for the curve and nodes, the subtle border for the grid, and the
+ *  warning colour for the picked luminance, with the readout in the interface's small text. */
+export const inkOf = (t: ResolvedTokens): Ink => ({
+  fg: t.textPrimary,
+  faint: t.borderSubtle,
+  pick: t.warning,
+  font: `${t.textXs} ${t.fontFamily}`,
+});
 
 export interface GraphView {
   nodes: readonly Node[];
@@ -138,7 +140,7 @@ export function drawGraph(ctx: CanvasRenderingContext2D, width: number, height: 
   }
 
   if (v.selected >= 0 && v.selected < v.nodes.length) {
-    ctx.font = "10px sans-serif";
+    ctx.font = ink.font;
     ctx.fillStyle = ink.fg;
     ctx.textAlign = "right";
     ctx.textBaseline = "bottom";
@@ -149,6 +151,10 @@ export function drawGraph(ctx: CanvasRenderingContext2D, width: number, height: 
 interface Drag {
   from: { mx: number; my: number };
   moved: boolean;
+  /** The node was dragged past a neighbour and deleted, so the step is named as right-click names it. */
+  deleted: boolean;
+  /** The drag began on empty space and added the node it carries, so the step is named as Ctrl+click names it. */
+  added: boolean;
 }
 
 interface CurveGraphProps {
@@ -167,8 +173,11 @@ export function CurveGraph({ camera }: CurveGraphProps): ReactElement {
   const cursor = ui((s) => s.cursor);
   const p = readBag(scope.getParams());
   const nodes = readNodes(p);
+  const tokens = host.ui.useResolvedTokens();
+  // Accessibility ▸ Keyboard canvas editing, as the core tone curve follows it: off, the graph takes no focus and
+  // no keys, and the app's own shortcuts keep theirs.
+  const kbd = host.accessibility.useKeyboardCanvasEditing();
   const [width, setWidth] = useState(240);
-  const [epoch, setEpoch] = useState(0);
   const [ring, setRing] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -176,10 +185,9 @@ export function CurveGraph({ camera }: CurveGraphProps): ReactElement {
   /** The pointer is over the graph, and a press is giving it focus: neither is a keyboard arrival. */
   const overRef = useRef(false);
   const pressingRef = useRef(false);
-  const inkRef = useRef<{ epoch: number; ink: Ink } | null>(null);
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
-  const wheel = useRef(createWheelAccumulator()).current;
+  const [wheel] = useState(() => host.develop.createWheelSteps());
   const committer = useRef(createCommitter(() => scopeRef.current.commit("Curve"))).current;
   const height = width;
 
@@ -193,15 +201,6 @@ export function CurveGraph({ camera }: CurveGraphProps): ReactElement {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-
-  // The theme writes its CSS variables before it sets the id.
-  useEffect(
-    () =>
-      host.stores.useThemeStore.subscribe((state, previous) => {
-        if (state.activeId !== previous.activeId) setEpoch((n) => n + 1);
-      }),
-    [],
-  );
 
   useEffect(() => () => committer.flush(), []);
 
@@ -218,8 +217,7 @@ export function CurveGraph({ camera }: CurveGraphProps): ReactElement {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (inkRef.current?.epoch !== epoch) inkRef.current = { epoch, ink: inkFor(canvas) };
-    drawGraph(ctx, width, height, inkRef.current.ink, { nodes, type: p.curve_type, scale, selected: shownSelected, picked, cursor: cursorAbscissa });
+    drawGraph(ctx, width, height, inkOf(tokens), { nodes, type: p.curve_type, scale, selected: shownSelected, picked, cursor: cursorAbscissa });
   });
 
   // width is the drawing's CSS width, so zoomed client px map into drawing px; DPR plays no part.
@@ -233,7 +231,7 @@ export function CurveGraph({ camera }: CurveGraphProps): ReactElement {
     positionAt(e.currentTarget, e.clientX, e.clientY);
 
   const write = (edit: Edit) => {
-    scopeRef.current.setParams(toBag(nodeFields(edit.nodes)));
+    scopeRef.current.setParams(changedBag(scopeRef.current.getParams(), nodeFields(edit.nodes)));
     store().getState().setSelected(edit.selected);
   };
   const current = () => {
@@ -272,7 +270,7 @@ export function CurveGraph({ camera }: CurveGraphProps): ReactElement {
       return;
     }
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    dragRef.current = { from: pos, moved: false };
+    dragRef.current = { from: pos, moved: false, deleted: false, added: false };
   };
 
   const onPointerMove = (e: ReactPointerEvent<HTMLCanvasElement>) => {
@@ -288,14 +286,17 @@ export function CurveGraph({ camera }: CurveGraphProps): ReactElement {
     const sel = store().getState().selected;
     if (sel >= 0 && sel < now.length) {
       const step = dragStep(now[sel], drag.from, pos, scale);
-      write(dragNode(now, sel, step.dx, step.dy));
+      const edit = dragNode(now, sel, step.dx, step.dy);
+      write(edit);
       drag.moved = true;
+      if (edit.nodes.length < now.length) drag.deleted = true;
     } else if (sel === -1 && now.length < MAX_NODES) {
       // No node was near: a drag from empty space adds one at the pointer and takes it along.
       const edit = insertNode(now, toLin(clamp01(pos.mx), scale), toLin(clamp01(pos.my), scale));
       if (edit) {
         write(edit);
         drag.moved = true;
+        drag.added = true;
       }
     }
     drag.from = pos;
@@ -304,7 +305,7 @@ export function CurveGraph({ camera }: CurveGraphProps): ReactElement {
   const end = () => {
     const drag = dragRef.current;
     dragRef.current = null;
-    if (drag?.moved) scopeRef.current.commit("Curve");
+    if (drag?.moved) scopeRef.current.commit(drag.deleted ? "Delete node" : drag.added ? "Add node" : "Curve");
   };
 
   const onContextMenu = (e: ReactMouseEvent<HTMLCanvasElement>) => {
@@ -319,7 +320,7 @@ export function CurveGraph({ camera }: CurveGraphProps): ReactElement {
 
   const onDoubleClick = () => {
     const { p: now } = current();
-    scopeRef.current.setParams(toBag(resetCurve(now, camera)));
+    scopeRef.current.setParams(changedBag(scopeRef.current.getParams(), resetCurve(now, camera)));
     const count = readBag(scopeRef.current.getParams()).node_count;
     store().getState().setSelected(middleNode(count));
     scopeRef.current.commit("Reset curve");
@@ -335,17 +336,60 @@ export function CurveGraph({ camera }: CurveGraphProps): ReactElement {
     return true;
   };
 
+  const selectedNow = (count: number) => {
+    const sel = store().getState().selected;
+    return sel >= 0 && sel < count ? sel : -1;
+  };
+
+  /** Enter: a node on the curve halfway to the selected node's right-hand neighbour (its left-hand one for the
+   *  last node), as the core's node curves add one. */
+  const addAfterSelected = () => {
+    const { nodes: now, type } = current();
+    const k = selectedNow(now.length);
+    if (k < 0 || now.length < 2) return;
+    const x = k < now.length - 1 ? (now[k][0] + now[k + 1][0]) / 2 : (now[k - 1][0] + now[k][0]) / 2;
+    const edit = insertNode(now, x, curveValue(now, type, x));
+    if (!edit) return;
+    committer.flush();
+    write(edit);
+    scopeRef.current.commit("Add node");
+  };
+
+  /** Delete: what a right-click does to the selected node, with the node before it selected after a delete. */
+  const removeSelected = () => {
+    const { nodes: now } = current();
+    const k = selectedNow(now.length);
+    if (k < 0) return;
+    const edit = removeNode(now, k);
+    committer.flush();
+    write({ nodes: edit.nodes, selected: edit.selected === -2 ? Math.max(0, k - 1) : edit.selected });
+    scopeRef.current.commit(k === 0 || k === now.length - 1 ? "Reset node" : "Delete node");
+  };
+
   const onKeyDown = (e: ReactKeyboardEvent<HTMLCanvasElement>) => {
-    // [ and ] walk the nodes while the graph has focus. They are bare keys elsewhere, so the graph, not the page,
-    // listens for them.
-    if ((e.key === "[" || e.key === "]") && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    // The core's node curves' keys (CurveEditor, NodeCurveEditor). Held here, they keep the dock from scrolling.
+    if (!e.ctrlKey && !e.altKey && !e.metaKey) {
       const count = current().nodes.length;
-      const sel = store().getState().selected;
-      const from = sel >= 0 && sel < count ? sel : -1;
-      if (count > 0) select(e.key === "]" ? Math.min(count - 1, from + 1) : Math.max(0, (from < 0 ? count : from) - 1));
-      e.preventDefault();
-      e.stopPropagation();
-      return;
+      const from = selectedNow(count);
+      const edits: Record<string, () => void> = {
+        PageUp: () => select(Math.min(count - 1, from + 1)),
+        PageDown: () => select(Math.max(0, (from < 0 ? count : from) - 1)),
+        Home: () => select(0),
+        End: () => select(count - 1),
+        Enter: addAfterSelected,
+        Insert: addAfterSelected,
+        "+": addAfterSelected,
+        "=": addAfterSelected,
+        Delete: removeSelected,
+        Backspace: removeSelected,
+      };
+      const run = edits[e.key];
+      if (run) {
+        if (count > 0) run();
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
     }
     const step = KEY_STEP * speedMultiplier(e);
     const move: Record<string, [number, number]> = {
@@ -364,12 +408,12 @@ export function CurveGraph({ camera }: CurveGraphProps): ReactElement {
 
   // Attached natively and non-passive: React's onWheel can't preventDefault. Shift+wheel moves the node under
   // the pointer (or, with the graph focused, the selected one); a plain wheel scrolls the panel, and Ctrl and
-  // Cmd are left to zoom. Shift turns the wheel horizontal on some systems, which wheelPixels reads.
+  // Cmd are left to zoom. Shift turns the wheel horizontal on some systems, which the wheel steps read.
   useEffect(() => {
     const el = canvasRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
-      if (!e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || wheelPixels(e) === 0) return;
+      if (!e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || (e.deltaX === 0 && e.deltaY === 0)) return;
       const { nodes: now } = current();
       const pos = positionAt(el, e.clientX, e.clientY);
       const near = nearestNode(now, pos.mx, pos.my, scale);
@@ -390,11 +434,13 @@ export function CurveGraph({ camera }: CurveGraphProps): ReactElement {
     { ref: wrapRef, style: { width: "100%" } },
     h("canvas", {
       ref: canvasRef,
-      role: "application",
-      "aria-roledescription": "curve graph",
-      tabIndex: 0,
+      role: kbd ? "application" : "img",
+      "aria-roledescription": kbd ? "curve graph" : undefined,
+      tabIndex: kbd ? 0 : undefined,
+      // The core's window shortcuts (photo stepping, culling) defer their bare keys to a focused target with it.
+      "data-keyboard-capture": kbd ? "" : undefined,
       "aria-label": "Base curve",
-      title: GRAPH_TIP,
+      title: kbd ? `${GRAPH_TIP}\n${GRAPH_KEYS_TIP}` : GRAPH_TIP,
       style: {
         width: "100%",
         height,
@@ -403,7 +449,7 @@ export function CurveGraph({ camera }: CurveGraphProps): ReactElement {
         background: host.ui.tokens.surface0 ?? "var(--color-surface-0)",
         touchAction: "none",
         // The core's focus ring for a keyboard arrival; a press shows none.
-        outline: ring ? `1px solid ${host.ui.tokens.textPrimary}` : "none",
+        outline: ring && kbd ? `1px solid ${host.ui.tokens.textPrimary}` : "none",
         outlineOffset: 1,
         cursor: host.cursors.resolve("crosshair"),
       },
@@ -429,7 +475,7 @@ export function CurveGraph({ camera }: CurveGraphProps): ReactElement {
       },
       onContextMenu,
       onDoubleClick,
-      onKeyDown,
+      onKeyDown: kbd ? onKeyDown : undefined,
     }),
   );
 }

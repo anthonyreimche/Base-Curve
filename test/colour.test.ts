@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { jzazbzToXyz, xyzToJzazbz } from "../src/colour/jzazbz";
-import { apply, mul, type Vec3 } from "../src/colour/mat3";
+import { apply, IDENTITY, mul, towardIdentity, type Mat3, type Vec3 } from "../src/colour/mat3";
 import { acesHill, acesNarkowicz, oklabToRgb, rgbToOklab } from "../src/colour/oklab";
 import { REC2020_TO_REC709, REC709_TO_REC2020 } from "../src/colour/profiles";
 import { WORK_PROFILE } from "../src/colour/work-profile";
@@ -28,6 +28,15 @@ describe("the way in and out", () => {
     REC709_TO_REC2020.forEach((v, i) => expect(v).toBeCloseTo(want[i], 3));
     for (let r = 0; r < 3; r++) expect(REC709_TO_REC2020[r * 3] + REC709_TO_REC2020[r * 3 + 1] + REC709_TO_REC2020[r * 3 + 2]).toBeCloseTo(1, 4);
     mul(REC2020_TO_REC709, REC709_TO_REC2020).forEach((v, i) => expect(v).toBeCloseTo(i % 4 === 0 ? 1 : 0, 12));
+  });
+});
+
+describe("a matrix toward the identity", () => {
+  const m: Mat3 = [1.2, -0.1, 0.05, 0.02, 0.9, 0.3, -0.4, 0.15, 1.1];
+  it("is the identity at 0, the matrix at 1 and their midpoint at 0.5", () => {
+    towardIdentity(m, 0).forEach((v, i) => expect(v).toBeCloseTo(IDENTITY[i], 15));
+    towardIdentity(m, 1).forEach((v, i) => expect(v).toBeCloseTo(m[i], 15));
+    towardIdentity(m, 0.5).forEach((v, i) => expect(v).toBeCloseTo((IDENTITY[i] + m[i]) / 2, 15));
   });
 });
 

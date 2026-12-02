@@ -211,6 +211,20 @@ describe("scroll on the image", () => {
     expect(screen.getByTestId("bc-hover-readout").textContent).toBe("+20.0%");
   });
 
+  it("sets the readout in the kit's small text on the theme's surface, so it follows the theme and Larger text", async () => {
+    mount({ bag: toBag(nodeFields([[0, 0], [0.5, 0.7], [1, 1]])) });
+    await turnOn("Adjust on image");
+    moveTo(col(1));
+    const pill = await waitFor(() => screen.getByTestId("bc-hover-readout"));
+    const style = pill.getAttribute("style") ?? "";
+    expect(style).not.toMatch(/font-family|font-size|rgb|#[0-9a-f]{3}/i);
+    expect(pill.style.background).toBe("var(--color-surface-1)");
+    expect(pill.style.color).toBe("var(--color-text-primary)");
+    const text = pill.querySelector("[data-size]");
+    expect(text?.getAttribute("data-size")).toBe("xs");
+    expect(text?.textContent).toBe("+20.0%");
+  });
+
   it("moves the nearest node 0.004 a notch, live, and commits one step 400 ms after the last", async () => {
     mount();
     await turnOn("Adjust on image");
@@ -221,8 +235,28 @@ describe("scroll on the image", () => {
     wheel(100);
     expect(readNodes(p())[1]).toEqual([0.5, expect.closeTo(0.504, 9)]);
     expect(rig.commits).toEqual([]);
-    await waitFor(() => expect(rig.commits).toEqual(["Base Curve scroll"]));
+    await waitFor(() => expect(rig.commits).toEqual(["Curve"]));
     expect(HOVER_STEP).toBe(0.004);
+  });
+
+  it("writes only the coordinate it moves, so History lists no unchanged node", async () => {
+    mount();
+    await turnOn("Adjust on image");
+    moveTo(col(1));
+    await waitFor(() => expect(abscissa()).toBeCloseTo(0.52, 6));
+    wheel(-100);
+    expect(Object.keys(rig.develop.getState().paramBag)).toEqual([`${BASE_CURVE_ID}.n1y`]);
+  });
+
+  it("counts its notches with the host's wheel steps", async () => {
+    mount();
+    await turnOn("Adjust on image");
+    moveTo(col(1));
+    await waitFor(() => expect(abscissa()).toBeCloseTo(0.52, 6));
+    const before = rig.wheelSteps.pushed;
+    wheel(-100);
+    expect(rig.wheelSteps.made).toBeGreaterThan(0);
+    expect(rig.wheelSteps.pushed).toBe(before + 1);
   });
 
   it("adds a node at the curve's value when none is within 1/16, then moves it", async () => {
@@ -236,7 +270,7 @@ describe("scroll on the image", () => {
     expect(n[2][0]).toBeCloseTo(0.8, 6);
     expect(n[2][1]).toBeCloseTo(0.8 + 0.004, 3);
     for (let k = 1; k < n.length; k++) expect(n[k][0]).toBeGreaterThan(n[k - 1][0]);
-    await waitFor(() => expect(rig.commits).toEqual(["Base Curve scroll"]));
+    await waitFor(() => expect(rig.commits).toEqual(["Curve"]));
   });
 
   it("leaves Ctrl+wheel to zoom, and a wheel with no reading under the pointer", async () => {
@@ -299,6 +333,17 @@ describe("the picker", () => {
     release(col(2));
     await waitFor(() => expect(store().getState().picked).toBeCloseTo(0.8, 6));
     expect(store().getState().mode).toBe("pick");
+  });
+
+  it("draws the dragged area in the theme's warning colour, the colour of the graph's pick line", async () => {
+    mount();
+    await turnOn("Pick luminance");
+    press(col(0), 20);
+    fireEvent.pointerMove(overlay(), { clientX: col(1), clientY: 200, pointerId: 1 });
+    const box = screen.getByTestId("bc-pick-area");
+    expect(box.style.border).toBe("1px dashed var(--color-warning)");
+    expect(box.getAttribute("style")).not.toMatch(/rgb|#[0-9a-f]{3}/i);
+    release(col(1), 200);
   });
 
   it("marks colour above 1 as it is, for the graph to hold", async () => {

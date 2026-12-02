@@ -15,6 +15,7 @@ import {
 } from "../src/transform";
 import { fusionHook } from "../src/fusion/hook";
 import { fakeApi } from "./support/fake-api";
+import { inlinedCopies } from "./support/fetch-budget";
 
 const SOURCE = `${BASE_CURVE_HELPERS}\n${transformGlsl()}`;
 const KEYS = Object.keys(UNIFORM_TYPES);
@@ -110,7 +111,7 @@ describe("the exposure-fusion seam", () => {
     }
     const read = new Set(KEYS.filter((k) => new RegExp(`\\b${k}\\b`).test(CURVE_GLSL)));
     expect([...read]).toEqual([...CURVE_UNIFORM_KEYS]);
-    for (const fn of ["float bcCurveSample(float xi)", "float bcCurve(float v)", "float bcNorm(vec3 c, float norm)", "vec3 bcApplyCurve(vec3 c, float mul, float norm)"]) {
+    for (const fn of ["vec3 bcCurveSample(vec3 xi)", "vec3 bcCurve(vec3 v)", "float bcNorm(vec3 c, float norm)", "vec3 bcApplyCurve(vec3 c, float mul, float norm)"]) {
       expect(CURVE_GLSL).toContain(fn);
     }
   });
@@ -215,7 +216,12 @@ describe("the GLSL", () => {
   });
 
   it("selects the spline interval unrolled, over every node slot", () => {
-    expect(CURVE_GLSL.match(/if \(t >= bcCurve/g)).toHaveLength(18);
+    expect(CURVE_GLSL.match(/bvec3 m = greaterThanEqual\(t, vec3\(bcCurve/g)).toHaveLength(18);
     expect(CURVE_GLSL).toContain("bcCurveX4.w < 1.0e29");
   });
+
+  // Direct3D 11 inlines every call; a copy per channel made the develop
+  // program, and the fusion pass four times over, slow to build.
+  it("evaluates the curve once per bcApplyCurve, the three channels together", () =>
+    expect(inlinedCopies("c = bcApplyCurve(work, 1.0, norm);", CURVE_GLSL, "bcCurveSample")).toBe(1));
 });

@@ -1,9 +1,12 @@
 // Base Curve, a Safelight extension. GPL-3.0-or-later. See LICENSE.
 
-// The Base curve panel: the settings of the transform the open photo renders
-// with, in the order basecurve.c's gui_init lays them out (L4041-4419), or a
-// way to switch to it when the photo renders with another. Sliders write live
-// and commit on release; a menu, a button or a preset is one step.
+// The Base Curve panel: the settings of the transform the open photo renders
+// with, or a way to switch to it when the photo renders with another. The
+// order is basecurve.c's gui_init (L4041-4419) except where a menu's label
+// would head sliders that aren't its own: the method's sliders sit under
+// Workflow mode, only the look opacity under Colour look, only Shift and Bias
+// under Fusion, and Graph scale under the graph. Sliders write live and
+// commit on release; a menu, a button or a preset is one step.
 
 import type { ReactElement, ReactNode } from "react";
 import { BASE_CURVE_ID } from "../transform";
@@ -16,6 +19,7 @@ import {
   FUSION_SCENE_TIP,
   FUSION_SELECT,
   GAMUT_TIP,
+  GRAPH_SCALE,
   GRAPH_SCALE_TIP,
   LOOK_SELECT,
   NODE_TIPS,
@@ -34,6 +38,7 @@ import {
   DEFAULT_METHODS,
   DEFAULT_METHOD_KEY,
   FALLBACK_METHOD,
+  changedBag,
   couple,
   isDefaultMethod,
   methodDefaults,
@@ -45,22 +50,26 @@ import {
   type Patch,
 } from "./model";
 import { nodeFields, readNodes } from "./nodes";
-import { CAMERA_PRESETS, MAKER_PRESETS, presetListed, presetParams, type CameraNames, type PresetRow } from "./presets";
+import { CAMERA_PRESETS, MAKER_PRESETS, presetLabel, presetListed, presetParams, type CameraNames, type PresetRow } from "./presets";
 import { store } from "./store";
 
-export const PANEL_TITLE = "Base curve";
+export const PANEL_TITLE = "Base Curve";
 export const INACTIVE_HINT = "This photo uses another display transform. Switch to Base Curve to edit its settings here.";
 export const OLDER_PROCESSING =
   "This photo uses the older processing, so Safelight's own highlight shoulder still runs before the transform. Use Update processing in Develop's status bar to give the transform the full range.";
 export const SCENE_UNSUPPORTED = "This version of Safelight can't measure the scene before the display transform.";
 export const GAMUT_SECTION = "Gamut and options";
+/** The automatic-curve buttons' labels, which are their history labels too. */
+const AUTO_LABELS = { auto: "Auto curve", bright: "Bright scene" } as const;
 const GAMUT_OPEN_KEY = "gamutOpen";
+/** Core panels lay their content out 12 px in from the panel's edges (px-3 py-3). */
+const INSET = { padding: 12 } as const;
 
 const decimals = (step: number): number => (String(step).split(".")[1] ?? "").length;
 
-/** A value as its slider shows it: to the step's decimals plus a guard digit, so a stored ratio times 100 reads
- *  29.46, not 29.462451000000003. Display only. */
-const shown = (value: number, step: number): number => Number(value.toFixed(decimals(step) + 1));
+/** A value as its slider shows it: snapped to the step, as the core Slider prints the value it is given. Display
+ *  only; the stored value keeps its precision. */
+const shown = (value: number, step: number): number => Number((Math.round(value / step) * step).toFixed(decimals(step)));
 
 /** The open photo's catalogue record, from the core's own accessor (a selector keyed on the open photo, so a
  *  write to any other photo leaves the panel alone). */
@@ -91,7 +100,7 @@ function defaultMethod(): DefaultMethod {
 function choose(): void {
   const dev = api().stores.useDevelopStore.getState();
   dev.setParam("displayTransform", BASE_CURVE_ID);
-  dev.setDynParams(toBag(methodDefaults(defaultMethod(), cameraNow())));
+  dev.setDynParams(changedBag(dev.paramBag, methodDefaults(defaultMethod(), cameraNow())));
   void dev.commitEdit("Display transform");
 }
 
@@ -100,19 +109,14 @@ export function resetActive(): void {
   const host = api();
   const dev = host.stores.useDevelopStore.getState();
   if (host.pipelines.effectiveId(dev.params.displayTransform) !== BASE_CURVE_ID) return;
-  dev.setDynParams(toBag(methodDefaults(defaultMethod(), cameraNow())));
+  dev.setDynParams(changedBag(dev.paramBag, methodDefaults(defaultMethod(), cameraNow())));
   store().getState().setSelected(-1);
-  void dev.commitEdit("Base Curve reset");
+  void dev.commitEdit(`Reset ${PANEL_TITLE}`);
 }
 
 function Inactive(): ReactElement {
   const ui = api().ui;
-  return h(
-    ui.Stack,
-    { gap: 8 },
-    h("p", { style: { margin: 0, color: ui.tokens.textSecondary, fontSize: 11 } }, INACTIVE_HINT),
-    h(ui.Row, { gap: 6, wrap: true }, h(ui.Button, { onClick: choose }, "Use Base Curve")),
-  );
+  return h(ui.Row, { gap: 6, wrap: true, style: INSET }, h(ui.Button, { onClick: choose, title: INACTIVE_HINT }, "Use Base Curve"));
 }
 
 export function BaseCurvePanel(): ReactElement {
@@ -178,7 +182,7 @@ function Body({ processVersion }: { processVersion: number | undefined }): React
   const put = (patch: Patch, label: string, coupled = true) => {
     const c = coupled ? couple(read(), patch, lookPicked.current) : { patch, lookPicked: lookPicked.current };
     lookPicked.current = c.lookPicked;
-    scope.setParams(toBag(c.patch));
+    scope.setParams(changedBag(scope.getParams(), c.patch));
     scope.commit(label);
   };
 
@@ -200,29 +204,27 @@ function Body({ processVersion }: { processVersion: number | undefined }): React
     if (!stillOpen()) return;
     if (!rgba) return tell(NO_PREVIEW_NOTICE);
     const now = dev.getState();
-    now.setDynParams(toBag(autoCurveParams(histogramFromRgba(rgba.data), readBag(now.paramBag).workflow_mode === 0, highKey)));
+    now.setDynParams(changedBag(now.paramBag, autoCurveParams(histogramFromRgba(rgba.data), readBag(now.paramBag).workflow_mode === 0, highKey)));
     ui.getState().setSelected(-1);
-    void now.commitEdit(highKey ? "Automatic curve (bright scene)" : "Automatic curve");
+    void now.commitEdit(highKey ? AUTO_LABELS.bright : AUTO_LABELS.auto);
   };
 
   const slider = (key: SliderKey): ReactNode => {
     const spec = SLIDERS[key];
     const value = shown(displayOf(spec, p[key]), spec.step);
-    return h(
-      "div",
-      { key, title: spec.tip },
-      h(host.components.Slider, {
-        label: spec.unit ? `${spec.label} (${spec.unit})` : spec.label,
-        value,
-        // A stored value past the soft range widens the slider to it, so it isn't pulled back.
-        min: Math.min(spec.min, value),
-        max: Math.max(spec.max, value),
-        step: spec.step,
-        defaultValue: displayOf(spec, sliderReset(key, p)),
-        onChange: (shownValue: number) => scope.setParams(toBag({ [key]: storedOf(spec, shownValue) })),
-        onCommit: () => scope.commit(spec.label),
-      }),
-    );
+    return h(host.components.Slider, {
+      key,
+      label: spec.short,
+      title: `${spec.label}${spec.unit ? ", in percent" : ""}. ${spec.tip}`,
+      value,
+      // A stored value past the soft range widens the slider to it, so it isn't pulled back.
+      min: Math.min(spec.min, value),
+      max: Math.max(spec.max, value),
+      step: spec.step,
+      defaultValue: displayOf(spec, sliderReset(key, p)),
+      onChange: (shownValue: number) => scope.setParams(toBag({ [key]: storedOf(spec, shownValue) })),
+      onCommit: () => scope.commit(spec.short),
+    });
   };
 
   const choice = (spec: SelectSpec, value: number, tip = spec.tip): ReactNode =>
@@ -240,7 +242,7 @@ function Body({ processVersion }: { processVersion: number | undefined }): React
 
   const listed = (rows: readonly PresetRow[]) => rows.filter((r) => presetListed(r, camera.maker, camera.model));
   const presetMenu = (): ReactNode => {
-    const item = (kind: string, r: PresetRow) => ({ value: `${kind}:${r.name}`, label: r.name });
+    const item = (kind: string, r: PresetRow) => ({ value: `${kind}:${r.name}`, label: presetLabel(r) });
     const cameras = listed(CAMERA_PRESETS);
     return h(kit.Select, {
       key: "presets",
@@ -257,7 +259,7 @@ function Body({ processVersion }: { processVersion: number | undefined }): React
         )?.[1];
         if (!row) return;
         lookPicked.current = false;
-        put(presetParams(row), `Base Curve preset: ${row.name}`, false);
+        put(presetParams(row), `Preset: ${presetLabel(row)}`, false);
       },
     });
   };
@@ -270,8 +272,8 @@ function Body({ processVersion }: { processVersion: number | undefined }): React
   const tools = h(
     kit.Row,
     { key: "tools", gap: 4, wrap: true },
-    h(kit.Button, { size: "sm", disabled: autoDisabled, title: autoTip(BUTTON_TIPS.auto), onClick: () => void runAuto(false) }, "Auto curve"),
-    h(kit.Button, { size: "sm", disabled: autoDisabled, title: autoTip(BUTTON_TIPS.bright), onClick: () => void runAuto(true) }, "Bright scene"),
+    h(kit.Button, { size: "sm", disabled: autoDisabled, title: autoTip(BUTTON_TIPS.auto), onClick: () => void runAuto(false) }, AUTO_LABELS.auto),
+    h(kit.Button, { size: "sm", disabled: autoDisabled, title: autoTip(BUTTON_TIPS.bright), onClick: () => void runAuto(true) }, AUTO_LABELS.bright),
     h(
       kit.Button,
       { size: "sm", active: mode === "pick", disabled: !canMeasure, title: canMeasure ? BUTTON_TIPS.pick : SCENE_UNSUPPORTED, onClick: () => toggleTool("pick") },
@@ -291,24 +293,27 @@ function Body({ processVersion }: { processVersion: number | undefined }): React
     const first = selected >= 0 ? selected : lastSelected >= 0 ? lastSelected : middleNode(nodes.length);
     const k = Math.min(first, nodes.length - 1);
     const axis = (a: "x" | "y", label: string) =>
-      h(
-        "div",
-        { key: a, title: NODE_TIPS[a] },
-        h(host.components.Slider, {
-          label: `${label} (%)`,
-          value: shown(nodes[k][a === "x" ? 0 : 1] * 100, 0.1),
-          min: 0,
-          max: 100,
-          step: 0.1,
-          defaultValue: 50,
-          onChange: (shownValue: number) => {
-            scope.setParams(toBag(nodeFields(setNode(readNodes(read()), k, a, shownValue / 100).nodes)));
-            ui.getState().setSelected(k);
-          },
-          onCommit: () => scope.commit("Node position"),
-        }),
-      );
-    return h(kit.Stack, { key: "node-sliders", gap: 6 }, axis("x", "Node x position"), axis("y", "Node y position"));
+      h(host.components.Slider, {
+        key: a,
+        label,
+        title: `${label}, in percent. ${NODE_TIPS[a]}`,
+        value: shown(nodes[k][a === "x" ? 0 : 1] * 100, 0.1),
+        min: 0,
+        max: 100,
+        step: 0.1,
+        defaultValue: 50,
+        onChange: (shownValue: number) => {
+          scope.setParams(changedBag(scope.getParams(), nodeFields(setNode(readNodes(read()), k, a, shownValue / 100).nodes)));
+          ui.getState().setSelected(k);
+        },
+        onCommit: () => scope.commit(label),
+      });
+    return h(kit.Stack, { key: "node-sliders", gap: 2 }, axis("x", "Node x"), axis("y", "Node y"));
+  };
+
+  const group = (key: string, items: ReactNode[]): ReactNode => {
+    const shownItems = items.filter(Boolean);
+    return shownItems.length ? h(kit.Stack, { key, gap: 2 }, ...shownItems) : null;
   };
 
   const methodMenu = (): ReactNode =>
@@ -354,14 +359,16 @@ function Body({ processVersion }: { processVersion: number | undefined }): React
           { gap: 6 },
           ...(v.gamut
             ? [
-                slider("gamut_strength"),
-                slider("purity_boost"),
-                slider("gamut_threshold_c"),
-                slider("gamut_threshold_m"),
-                slider("gamut_threshold_y"),
-                slider("gamut_limit_c"),
-                slider("gamut_limit_m"),
-                slider("gamut_limit_y"),
+                group("gamut-sliders", [
+                  slider("gamut_strength"),
+                  slider("purity_boost"),
+                  slider("gamut_threshold_c"),
+                  slider("gamut_threshold_m"),
+                  slider("gamut_threshold_y"),
+                  slider("gamut_limit_c"),
+                  slider("gamut_limit_m"),
+                  slider("gamut_limit_y"),
+                ]),
                 choice(SPACE_SELECT, p.color_space),
               ]
             : []),
@@ -373,39 +380,38 @@ function Body({ processVersion }: { processVersion: number | undefined }): React
   const fusionTip = p.workflow_mode >= 1 ? FUSION_SCENE_TIP : FUSION_SELECT.tip;
   return h(
     kit.Stack,
-    { gap: 10 },
-    (processVersion ?? 1) < 2 ? h("p", { key: "older", style: { margin: 0, color: kit.tokens.textMuted, fontSize: 11 } }, OLDER_PROCESSING) : null,
+    { gap: 6, style: INSET },
+    (processVersion ?? 1) < 2 ? h("span", { key: "older", title: OLDER_PROCESSING }, h(kit.Badge, null, "Older processing")) : null,
     presetMenu(),
     h(CurveGraph, { camera }),
+    h(host.components.Slider, {
+      key: "scale",
+      label: "Graph scale",
+      title: GRAPH_SCALE_TIP,
+      value: shown(graphScale, GRAPH_SCALE.step),
+      min: GRAPH_SCALE.min,
+      max: GRAPH_SCALE.max,
+      step: GRAPH_SCALE.step,
+      defaultValue: 0,
+      onChange: (s: number) => ui.getState().setGraphScale(s),
+    }),
     tools,
     nodeSliders(),
     v.preserveColours ? choice(PRESERVE_SELECT, p.preserve_colors) : null,
     choice(WORKFLOW_SELECT, p.workflow_mode),
+    group("method-sliders", [
+      v.highlightGain ? slider("highlight_gain") : null,
+      v.shadowLift ? slider("shadow_lift") : null,
+      v.contrast ? slider("contrast_brilliance_power") : null,
+      v.saturation ? slider("saturation_boost") : null,
+      v.saturation ? slider("ucs_saturation_balance") : null,
+      v.highlightCorr ? slider("highlight_corr") : null,
+      v.rolloff ? slider("use_rolloff") : null,
+    ]),
     choice(LOOK_SELECT, p.color_look),
-    v.lookOpacity ? slider("look_opacity") : null,
-    v.highlightGain ? slider("highlight_gain") : null,
-    v.shadowLift ? slider("shadow_lift") : null,
-    v.contrast ? slider("contrast_brilliance_power") : null,
+    group("look-sliders", [v.lookOpacity ? slider("look_opacity") : null]),
     choice(FUSION_SELECT, p.exposure_fusion, fusionTip),
-    v.fusionDetail ? slider("exposure_stops") : null,
-    v.fusionDetail ? slider("exposure_bias") : null,
-    v.saturation ? slider("saturation_boost") : null,
-    v.saturation ? slider("ucs_saturation_balance") : null,
-    v.highlightCorr ? slider("highlight_corr") : null,
-    v.rolloff ? slider("use_rolloff") : null,
+    group("fusion-sliders", [v.fusionDetail ? slider("exposure_stops") : null, v.fusionDetail ? slider("exposure_bias") : null]),
     gamut,
-    h(
-      "div",
-      { key: "scale", title: GRAPH_SCALE_TIP },
-      h(host.components.Slider, {
-        label: "Scale for graph",
-        value: graphScale,
-        min: 0,
-        max: 40,
-        step: 0.01,
-        defaultValue: 0,
-        onChange: (s: number) => ui.getState().setGraphScale(s),
-      }),
-    ),
   );
 }

@@ -11,6 +11,7 @@
 import * as React from "react";
 import { create, type StoreApi } from "zustand";
 import type {
+  BadgeProps,
   ButtonProps,
   CanvasTool,
   DevelopOverlayState,
@@ -18,6 +19,7 @@ import type {
   FloatCaptureOptions,
   FloatFrame,
   PanelContribution,
+  ResolvedTokens,
   ParamScope,
   PipelineContribution,
   RowProps,
@@ -28,7 +30,10 @@ import type {
   SliderProps,
   SlotContribution,
   StackProps,
+  TextProps,
   ToggleProps,
+  WheelDelta,
+  WheelSteps,
 } from "../../src/safelight";
 
 const e = React.createElement;
@@ -96,14 +101,20 @@ const ui = {
       label,
     ),
   Field: ({ label, children }: { label?: React.ReactNode; children?: React.ReactNode }) => e("div", null, e("span", null, label), children),
-  Row: ({ children }: RowProps) => e("div", null, children),
-  Stack: ({ children }: StackProps) => e("div", null, children),
+  Row: ({ children, style }: RowProps) => e("div", { style }, children),
+  Stack: ({ gap, children, style }: StackProps) => e("div", { "data-gap": gap, style }, children),
+  Text: ({ size, tone, children }: TextProps) => e("span", { "data-size": size ?? "sm", "data-tone": tone ?? "primary" }, children),
+  Badge: ({ children }: BadgeProps) => e("span", null, children),
   Section: ({ title, right, children }: SectionProps) =>
     e("section", { "aria-label": typeof title === "string" ? title : undefined }, e("h3", null, title), right, children),
   tokens: {
     surface0: "var(--color-surface-0)",
+    surface1: "var(--color-surface-1)",
     surface2: "var(--color-surface-2)",
     border: "var(--color-border)",
+    borderSubtle: "var(--color-border-subtle)",
+    warning: "var(--color-warning)",
+    shadowOverlay: "var(--shadow-overlay)",
     textPrimary: "var(--color-text-primary)",
     textSecondary: "var(--color-text-secondary)",
     textMuted: "var(--color-text-muted)",
@@ -114,10 +125,10 @@ const ui = {
 // Keys that move a focused range input's value (the core's VALUE_KEYS): a key-up commits after these only.
 const VALUE_KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"]);
 
-const Slider = ({ label, value, onChange, onCommit, min = -100, max = 100, step = 1, defaultValue = 0 }: SliderProps) =>
+const Slider = ({ label, title, value, onChange, onCommit, min = -100, max = 100, step = 1, defaultValue = 0 }: SliderProps) =>
   e(
-    React.Fragment,
-    null,
+    "div",
+    { "data-slider": "", title },
     e("input", {
       type: "range",
       "aria-label": label,
@@ -175,12 +186,16 @@ export interface Rig {
   previewReads: string[];
   /** What api.ui.notify was given, as text. */
   notices: string[];
-  /** The app's theme, whose id change the graph redraws for. */
-  theme: StoreApi<{ activeId: string }>;
+  /** The tokens useResolvedTokens hands out; setting them re-renders whoever reads them, as a theme change does. */
+  resolved: StoreApi<ResolvedTokens>;
+  /** How many wheel-step counters the extension made, and how many events it pushed through them. */
+  wheelSteps: { made: number; pushed: number };
   /** How many times a component selected from the catalogue's photo list. */
   catalogSelects: { count: number };
   /** The Preferences default a photo without a pick follows. */
   defaultTransform: StoreApi<{ activeId: string }>;
+  /** Accessibility ▸ Keyboard canvas editing, as useKeyboardCanvasEditing reads it. */
+  keyboard: StoreApi<{ canvasEditing: boolean }>;
 }
 
 export interface RigOptions {
@@ -201,9 +216,77 @@ export interface RigOptions {
   notify?: "missing";
   /** The pointer mapping framePoint does; the identity by default. */
   framePoint?: (clientX: number, clientY: number) => { x: number; y: number };
+  /** Accessibility ▸ Keyboard canvas editing; on here, since most graph tests drive the keys. */
+  keyboardCanvasEditing?: boolean;
 }
 
 export const RECT = { x: 0, y: 0, w: 400, h: 300 };
+
+/** Resolved tokens of a dark theme, as the core computes them for a canvas. */
+export const RESOLVED_TOKENS: ResolvedTokens = {
+  surface0: "rgb(26, 26, 26)",
+  surface1: "rgb(32, 32, 32)",
+  surface2: "rgb(40, 40, 40)",
+  surface3: "rgb(48, 48, 48)",
+  surface4: "rgb(56, 56, 56)",
+  border: "rgb(59, 59, 59)",
+  borderSubtle: "rgb(74, 74, 74)",
+  textPrimary: "rgb(244, 244, 244)",
+  textSecondary: "rgb(200, 200, 200)",
+  textMuted: "rgb(156, 156, 156)",
+  accent: "rgb(46, 46, 46)",
+  accentHover: "rgb(60, 60, 60)",
+  sliderFill: "rgb(120, 120, 120)",
+  rating: "rgb(243, 156, 18)",
+  labelRed: "rgb(231, 76, 60)",
+  labelYellow: "rgb(243, 156, 18)",
+  labelGreen: "rgb(46, 204, 113)",
+  labelBlue: "rgb(52, 152, 219)",
+  labelPurple: "rgb(155, 89, 182)",
+  white: "rgb(255, 255, 255)",
+  fontMono: "monospace",
+  fontCode: "monospace",
+  text2xs: "9px",
+  textXs: "10px",
+  textSm: "11px",
+  headingCase: "none",
+  headingTracking: "normal",
+  shadowMenu: "none",
+  shadowOverlay: "none",
+  scrim: "rgba(0, 0, 0, 0.5)",
+  warning: "rgb(243, 156, 18)",
+  danger: "rgb(231, 76, 60)",
+  rowSelected: "rgba(46, 46, 46, 0.2)",
+  fontFamily: "Inter, sans-serif",
+};
+
+/** The core's wheel steps (src/ui/wheel-steps.ts) for the rig: a notch is a step, small deltas add up to one,
+ *  and a change of direction drops what they held. */
+function wheelStepsStandIn(): WheelSteps {
+  let pending = 0;
+  const pixels = (ev: WheelDelta) => {
+    const d = ev.deltaY !== 0 ? ev.deltaY : ev.deltaX;
+    const px = ev.deltaMode === 1 ? d * 16 : ev.deltaMode === 2 ? d * 120 : d;
+    return px === 0 ? 0 : -px;
+  };
+  return {
+    push(ev) {
+      const px = pixels(ev);
+      if (Math.abs(px) >= 33) {
+        pending = 0;
+        return Math.sign(px) * Math.max(1, Math.round(Math.abs(px) / 100));
+      }
+      if ((px > 0 && pending < 0) || (px < 0 && pending > 0)) pending = 0;
+      pending += px;
+      const steps = Math.trunc(pending / 100) || 0;
+      pending -= steps * 100;
+      return steps;
+    },
+    reset() {
+      pending = 0;
+    },
+  };
+}
 
 export function fakeApi(o: RigOptions = {}): Rig {
   const commits: string[] = [];
@@ -235,10 +318,12 @@ export function fakeApi(o: RigOptions = {}): Rig {
     photos: [{ id: "p1", filename: o.filename ?? "DSC_0001.NEF", exif: o.exif ?? { cameraMake: "NIKON CORPORATION", cameraModel: "NIKON D7200" }, mimeType: "image/x-nikon-nef" }],
   }));
   const notices: string[] = [];
-  const theme = create<{ activeId: string }>()(() => ({ activeId: "dark" }));
+  const resolved = create<ResolvedTokens>()(() => ({ ...RESOLVED_TOKENS }));
+  const wheelSteps = { made: 0, pushed: 0 };
   const catalogSelects = { count: 0 };
   const uiStore = create<{ activeModule: string }>()(() => ({ activeModule: "develop" }));
   const defaultTransform = create<{ activeId: string }>()(() => ({ activeId: o.defaultTransform ?? BUILT_IN_TRANSFORM }));
+  const keyboard = create<{ canvasEditing: boolean }>()(() => ({ canvasEditing: o.keyboardCanvasEditing ?? true }));
   const overlay = create<DevelopOverlayState>()(() => ({
     rect: RECT,
     imageRect: RECT,
@@ -277,6 +362,8 @@ export function fakeApi(o: RigOptions = {}): Rig {
     components: { Slider },
     ui: {
       ...ui,
+      useResolvedTokens: () => resolved((s) => s),
+      resolveTokens: () => resolved.getState(),
       ...(o.notify === "missing"
         ? {}
         : {
@@ -287,6 +374,7 @@ export function fakeApi(o: RigOptions = {}): Rig {
           }),
     },
     cursors: { labels: {}, resolve: (token: string) => token },
+    accessibility: { useKeyboardCanvasEditing: () => keyboard((s) => s.canvasEditing) },
     stores: { useDevelopStore: develop, usePipelineStore: defaultTransform, useCatalogStore: Object.assign(
         (selector: (s: FakePhotos) => unknown) => {
           catalogSelects.count++;
@@ -295,7 +383,6 @@ export function fakeApi(o: RigOptions = {}): Rig {
         catalog,
       ),
       useUIStore: uiStore,
-      useThemeStore: theme,
       create,
     },
     catalog: {
@@ -325,6 +412,17 @@ export function fakeApi(o: RigOptions = {}): Rig {
         held.setState({ tool });
       },
       useCanvasToolHeld: () => held((s) => s.tool !== null),
+      createWheelSteps: (): WheelSteps => {
+        wheelSteps.made++;
+        const steps = wheelStepsStandIn();
+        return {
+          push: (ev: WheelDelta) => {
+            wheelSteps.pushed++;
+            return steps.push(ev);
+          },
+          reset: steps.reset,
+        };
+      },
       ...(frame === "missing"
         ? {}
         : {
@@ -363,9 +461,11 @@ export function fakeApi(o: RigOptions = {}): Rig {
     ui: uiStore,
     previewReads,
     notices,
-    theme,
+    resolved,
+    wheelSteps,
     catalogSelects,
     defaultTransform,
+    keyboard,
   };
 }
 

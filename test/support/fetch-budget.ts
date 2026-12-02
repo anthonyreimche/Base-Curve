@@ -88,3 +88,29 @@ export function fetchBudget(glsl: string, helpers: string): number {
 export function inlineFetches(glsl: string, helpers: string): number {
   return blockFetches(stripComments(glsl), collectFunctions(stripComments(helpers)), new Map());
 }
+
+function functionCopies(name: string, target: string, fns: Map<string, string>, memo: Memo): number {
+  const seen = memo.get(name);
+  if (seen === null) throw new Error(`recursive helper ${name}`);
+  if (seen !== undefined) return seen;
+  memo.set(name, null);
+  const v = name === target ? 1 : textCopies(fns.get(name) ?? "", target, fns, memo);
+  memo.set(name, v);
+  return v;
+}
+
+function textCopies(text: string, target: string, fns: Map<string, string>, memo: Memo): number {
+  let n = 0;
+  for (const name of fns.keys()) {
+    const calls = (text.match(new RegExp(`\\b${name}\\s*\\(`, "g")) ?? []).length;
+    if (calls) n += calls * functionCopies(name, target, fns, memo);
+  }
+  return n;
+}
+
+/** How many copies of helper `target` a block holds once every helper call is
+ *  inlined, as Direct3D 11's compiler inlines them. Loops count once: they
+ *  stay loops, so a body inside one is a single copy. */
+export function inlinedCopies(glsl: string, helpers: string, target: string): number {
+  return textCopies(stripComments(glsl), target, collectFunctions(stripComments(helpers)), new Map());
+}

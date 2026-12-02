@@ -45,6 +45,11 @@ export function mustInvert(m: Mat3): Mat3 {
 
 export const diag = (v: Vec3): Mat3 => [v[0], 0, 0, 0, v[1], 0, 0, 0, v[2]];
 
+/** m blended with the identity: (1 - t)·I + t·m. */
+export const towardIdentity = (m: Mat3, t: number): Mat3 => [
+  1 - t + t * m[0], t * m[1], t * m[2], t * m[3], 1 - t + t * m[4], t * m[5], t * m[6], t * m[7], 1 - t + t * m[8],
+];
+
 /** The matrix whose columns are c0, c1, c2. */
 export const columns = (c0: Vec3, c1: Vec3, c2: Vec3): Mat3 => [
   c0[0], c1[0], c2[0], c0[1], c1[1], c2[1], c0[2], c1[2], c2[2],

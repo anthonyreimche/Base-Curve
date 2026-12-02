@@ -7,17 +7,18 @@ import { describe, expect, it } from "vitest";
 import { FUSION_GLSL, FUSION_HELPERS, FUSION_REGION, FUSION_STEP_CALLS } from "../src/fusion/glsl";
 import { fusionHook } from "../src/fusion/hook";
 import { FUSION_DRAWS, STEP, fusionLevels, fusionSchedule, type Step } from "../src/fusion/layout";
-import { inlineFetches } from "./support/fetch-budget";
+import { inlineFetches, inlinedCopies } from "./support/fetch-budget";
 
 const code = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 
 // Every draw starts from its own texel (the host's fetchPrev4), then runs one step.
 const draw = (call: string): number => 1 + inlineFetches(call, FUSION_HELPERS);
 
+// G1 and W1 share bfLevelOne; G1 skips its weight branch.
 const PER_STEP: Record<Exclude<Step, typeof STEP.idle>, number> = {
-  [STEP.g1]: draw(FUSION_STEP_CALLS.g1),
+  [STEP.g1]: draw("c = vec4(bfReduceInput(frame, at, e), 0.0);"),
   [STEP.w0]: draw(FUSION_STEP_CALLS.w0),
-  [STEP.w1]: draw(FUSION_STEP_CALLS.w1),
+  [STEP.w1]: draw(FUSION_STEP_CALLS.levelOne),
   [STEP.build]: draw(FUSION_STEP_CALLS.build),
   [STEP.assemble]: draw(FUSION_STEP_CALLS.assemble),
   [STEP.final]: draw(FUSION_STEP_CALLS.final),
@@ -30,6 +31,9 @@ describe("a fusion draw's cost", () => {
   it("reduces a level from 25 texels of the one below", () => expect(PER_STEP[STEP.build]).toBe(26));
   it("assembles a level from its three slots and a 3 × 3 expand of each slot above", () => expect(PER_STEP[STEP.assemble]).toBe(31));
   it("finishes from the input, the sentinel and a 3 × 3 expand of level 1's three slots", () => expect(PER_STEP[STEP.final]).toBe(30));
+
+  it("reads level 0's weights only in W1's branch of the shared level-one step", () =>
+    expect(PER_STEP[STEP.w1] - PER_STEP[STEP.g1]).toBe(inlineFetches("w = bfReduceW0(frame, at, e);", FUSION_HELPERS)));
 
   it("reads at most 51 texels in any draw", () => {
     for (const n of Object.values(PER_STEP)) expect(n).toBeLessThanOrEqual(51);
@@ -68,6 +72,18 @@ describe("a fusion draw's cost", () => {
     expect(fetches / 1e9).toBeLessThan(1.8);
     expect(fragments / 1e6).toBeLessThan(75);
   });
+});
+
+// Direct3D 11 inlines every call, and the pass's build time grows faster
+// than its inlined length: with a copy of the curve per channel at every call
+// site (20 copies) it took 13 s to build on an RTX 4070 Ti, the photo held
+// meanwhile, and about 3 s with one copy per curving step.
+describe("the fusion pass's build", () => {
+  it("holds one copy of the curve per step that curves the input: level one, level 0's weights and the final draw", () =>
+    expect(inlinedCopies(FUSION_GLSL, FUSION_HELPERS, "bcCurveSample")).toBe(3));
+
+  it("holds one copy of the 25 curved taps of level one", () =>
+    expect(inlinedCopies(FUSION_GLSL, FUSION_HELPERS, "bfReduceInput")).toBe(1));
 });
 
 describe("the fusion pass's GLSL", () => {

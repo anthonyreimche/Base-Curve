@@ -26,7 +26,7 @@
 // (the post-process twin runs in doubles); the curve is committed in floats,
 // so its samples are darktable's (curve/lut.ts).
 
-import { columnMajor, IDENTITY, type Mat3, type Vec3 } from "./colour/mat3";
+import { columnMajor, IDENTITY, towardIdentity, type Vec3 } from "./colour/mat3";
 import { buildCurve, type CurveData } from "./curve/lut";
 import { COLOR_LOOK_MATRICES } from "./postprocess/twin";
 import { curveNodes, MAX_NODES, type BaseCurveParams } from "./params";
@@ -100,7 +100,7 @@ export function commitParams(p: BaseCurveParams): Commit {
   return { data, curve: buildCurve(curveNodes(p), p.curve_type) };
 }
 
-/** The luminance coefficients color_space picks: 0 sRGB (Rec.709), 1 AdobeRGB, anything else Rec.2020. */
+/** The luminance coefficients color_space picks: 0 sRGB (Rec.709), 1 Adobe RGB, anything else Rec.2020. */
 export function lumCoeffs(colorSpace: number): Vec3 {
   if (colorSpace === 0) return [0.2126, 0.7152, 0.0722];
   if (colorSpace === 1) return [0.2974, 0.6273, 0.0753];
@@ -185,7 +185,7 @@ export function deriveUniforms(c: Commit): BaseCurveUniforms {
   const slope = (threshold: number, limit: number) => (1 - (1 - threshold)) / Math.sqrt(Math.max(1.001, 1 + limit) - 1);
   const look = d.color_look > 0 ? COLOR_LOOK_MATRICES[d.color_look] : IDENTITY;
   const op = d.look_opacity;
-  const folded = look.map((v, i) => (i % 4 === 0 ? 1 - op : 0) + op * v) as unknown as Mat3;
+  const folded = towardIdentity(look, op);
   return {
     bcCurveX0: chunk(x, 0),
     bcCurveX1: chunk(x, 1),

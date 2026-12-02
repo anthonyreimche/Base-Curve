@@ -166,11 +166,12 @@ export const middleNode = (count: number): number => Math.floor(count / 2);
 /** The shift and Ctrl multipliers of a key press or notch (dt_accel_get_speed_multiplier): 10 and 0.1. */
 export const speedMultiplier = (e: { shiftKey: boolean; ctrlKey: boolean }): number => (e.shiftKey ? 10 : 1) * (e.ctrlKey ? 0.1 : 1);
 
-/** The selected node's readout (L2944-2977): x and y in percent, then y - x. */
+/** The selected node's readout (L2944-2977): x and y in percent, then y - x, to the one decimal the Node x
+ *  and Node y sliders show. */
 export function readout(n: Node): string {
-  const s = (v: number) => (v * 100).toFixed(2);
-  const diff = (n[1] - n[0]) * 100;
-  return `${s(n[0])} / ${s(n[1])} ( ${diff >= 0 ? "+" : "-"}${Math.abs(diff).toFixed(2)})`;
+  const s = (v: number) => (v * 100).toFixed(1);
+  const diff = Number(((n[1] - n[0]) * 100).toFixed(1));
+  return `${s(n[0])} / ${s(n[1])} (${diff >= 0 ? "+" : "-"}${Math.abs(diff).toFixed(1)})`;
 }
 
 /** The curve the pipe renders, in `samples` + 1 points over 0..1: its table below 1 and its extrapolation from 1

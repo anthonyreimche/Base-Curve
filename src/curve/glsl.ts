@@ -53,12 +53,22 @@ const C = (k: number) => slot("bcCurveC", k);
 
 // The interval whose right node is the first above t, else the last: since x
 // rises, the last node at or below t with a used node after it. Unrolled from
-// here, so no array is indexed and no loop runs (Direct3D 11's rules).
+// here, so no array is indexed and no loop runs (Direct3D 11's rules), and
+// picked per channel with mix over a bvec3, which selects: a lane not taken
+// can't leak in.
 function intervalSelect(): string {
   const lines: string[] = [];
   for (let k = 1; k < MAX_NODES - 1; k++) {
     lines.push(
-      `  if (t >= ${X(k)} && ${X(k + 1)} < 1.0e29) { xa = ${X(k)}; xb = ${X(k + 1)}; ya = ${Y(k)}; yb = ${Y(k + 1)}; ca = ${C(k)}; cb = ${C(k + 1)}; }`,
+      `  if (${X(k + 1)} < 1.0e29) {
+    bvec3 m = greaterThanEqual(t, vec3(${X(k)}));
+    xa = mix(xa, vec3(${X(k)}), m);
+    xb = mix(xb, vec3(${X(k + 1)}), m);
+    ya = mix(ya, vec3(${Y(k)}), m);
+    yb = mix(yb, vec3(${Y(k + 1)}), m);
+    ca = mix(ca, vec3(${C(k)}), m);
+    cb = mix(cb, vec3(${C(k + 1)}), m);
+  }`,
     );
   }
   return lines.join("\n");
@@ -66,35 +76,38 @@ function intervalSelect(): string {
 
 const WORK_Y = glslVec3([WORK_PROFILE.matrixIn[3], WORK_PROFILE.matrixIn[4], WORK_PROFILE.matrixIn[5]]);
 
-export const CURVE_GLSL = `float bcCurveSample(float xi) {
-  if (xi < bcCurveEnds.x) return bcCurveEnds.z;
-  if (xi > bcCurveEnds.y) return bcCurveEnds.w;
-  float t = xi * ${glslFloat(LUT_RES)};
-  float xa = ${X(0)};
-  float xb = ${X(1)};
-  float ya = ${Y(0)};
-  float yb = ${Y(1)};
-  float ca = ${C(0)};
-  float cb = ${C(1)};
+// The curve takes three values at once, so a caller holds one copy of it:
+// Direct3D 11 inlines every call, and a program's build time grows faster
+// than its inlined length.
+export const CURVE_GLSL = `vec3 bcCurveSample(vec3 xi) {
+  vec3 t = xi * ${glslFloat(LUT_RES)};
+  vec3 xa = vec3(${X(0)});
+  vec3 xb = vec3(${X(1)});
+  vec3 ya = vec3(${Y(0)});
+  vec3 yb = vec3(${Y(1)});
+  vec3 ca = vec3(${C(0)});
+  vec3 cb = vec3(${C(1)});
 ${intervalSelect()}
-  float h = xb - xa;
-  float v;
+  vec3 h = xb - xa;
+  vec3 v;
   if (bcCurveExp.w < 0.5) {
-    float dt = t - xa;
+    vec3 dt = t - xa;
     v = ya + dt * ((yb - ya) / h - (cb / 6.0 + ca / 3.0) * h + dt * (0.5 * ca + dt * ((cb - ca) / (6.0 * h))));
   } else {
-    float dx = (t - xa) / h;
-    float dx2 = dx * dx;
-    float dx3 = dx * dx2;
+    vec3 dx = (t - xa) / h;
+    vec3 dx2 = dx * dx;
+    vec3 dx3 = dx * dx2;
     v = (2.0 * dx3 - 3.0 * dx2 + 1.0) * ya + (dx3 - 2.0 * dx2 + dx) * h * ca + (-2.0 * dx3 + 3.0 * dx2) * yb + (dx3 - dx2) * h * cb;
   }
-  float s = v * 65535.0 + 0.5;
-  if (!(s < 2147483648.0)) s = 0.0;
-  return clamp(floor(s), 0.0, 65535.0) / 65536.0;
+  vec3 s = v * 65535.0 + 0.5;
+  s = mix(vec3(0.0), s, lessThan(s, vec3(2147483648.0)));
+  vec3 r = clamp(floor(s), 0.0, 65535.0) / 65536.0;
+  r = mix(r, vec3(bcCurveEnds.w), greaterThan(xi, vec3(bcCurveEnds.y)));
+  return mix(r, vec3(bcCurveEnds.z), lessThan(xi, vec3(bcCurveEnds.x)));
 }
-float bcCurve(float v) {
-  if (v < 1.0) return bcCurveSample(clamp(floor(v * 65536.0), 0.0, 65535.0));
-  return bcCurveExp.y * pow(v * bcCurveExp.x, bcCurveExp.z);
+vec3 bcCurve(vec3 v) {
+  vec3 above = bcCurveExp.y * pow(v * bcCurveExp.x, vec3(bcCurveExp.z));
+  return mix(above, bcCurveSample(clamp(floor(v * 65536.0), 0.0, 65535.0)), lessThan(v, vec3(1.0)));
 }
 float bcNorm(vec3 c, float norm) {
   if (norm > 0.5 && norm < 1.5) return dot(${WORK_Y}, c);
@@ -109,9 +122,11 @@ float bcNorm(vec3 c, float norm) {
   return (c.r + c.g + c.b) / 3.0;
 }
 vec3 bcApplyCurve(vec3 c, float mul, float norm) {
-  if (norm < 0.5) return max(vec3(bcCurve(c.r * mul), bcCurve(c.g * mul), bcCurve(c.b * mul)), vec3(0.0));
+  bool perChannel = norm < 0.5;
   float lum = mul * bcNorm(c, norm);
+  vec3 curved = bcCurve(perChannel ? c * mul : vec3(lum));
+  if (perChannel) return max(curved, vec3(0.0));
   float ratio = 1.0;
-  if (lum > 0.0) ratio = mul * bcCurve(lum) / lum;
+  if (lum > 0.0) ratio = mul * curved.x / lum;
   return max(ratio * c, vec3(0.0));
 }`;

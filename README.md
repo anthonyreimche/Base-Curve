@@ -1,23 +1,23 @@
 # Base Curve
 
-A Safelight extension that adds **Base Curve**, a display transform built on a curve you draw. It is a port of Christian Bouhon's base curve module (see Credits), which keeps the classic base curve and adds three scene-referred tone-mapping methods, exposure fusion, colour looks and gamut compression. The extension also adds a **Base curve** panel in Develop to edit it. It needs Safelight 3.2.8 or later.
+A Safelight extension that adds **Base Curve**, a display transform built on a curve you draw. It is a port of Christian Bouhon's base curve module (see Credits), which keeps the classic base curve and adds three scene-referred tone-mapping methods, exposure fusion, colour looks and gamut compression. The extension also adds a **Base Curve** panel in Develop to edit it. It needs Safelight 3.2.9 or later.
 
 ## What it adds
 
 Base Curve appears in Develop's Display transform menu (in the bottom bar) and in Preferences, where the default display transform is set. A photo's pick and its settings are saved with the photo. A preset or Copy Settings that includes the Display transform field carries all of Base Curve's settings, the curve's nodes included.
 
-The **Base curve** panel docks on Develop's right-hand side. When the open photo renders with another transform, the panel offers **Use Base Curve** to switch to it. Right-click the panel's header and choose Reset to defaults to start over. Each slider gesture, node edit, menu choice, preset and button is one undo step.
+The **Base Curve** panel docks on Develop's right-hand side. When the open photo renders with another transform, the panel offers **Use Base Curve** to switch to it. Right-click the panel's header and choose Reset to defaults to start over. Each slider gesture, node edit, menu choice that sets a parameter and preset is one undo step, as are **Use Base Curve**, **Auto curve** and **Bright scene**. **Graph scale**, **Default method**, **Node sliders**, the Show and Hide of **Gamut and options**, **Pick luminance** and **Adjust on image** add no undo step of their own: they are view settings, preferences and tools. A curve edit made with Adjust on image is a step, as any node edit is.
 
 ## Tone-mapping methods
 
-**Workflow mode** picks what happens after the curve:
+**Workflow mode** picks what happens after the curve. Switching from Display to a scene method starts that method afresh: the curve goes back to a straight line, the look to Neutral, and Highlights, Shadows, Contrast, Saturation and Balance to their defaults. Switching to Cinematic DRT from any other method sets Roll-off to 0, and Shadows, which that method doesn't use, to 0 too. Switching away from it puts Shadows back to its default.
 
 - **Display**: the classic base curve. The curve is the whole rendering, as camera makers' curves are. Preserve colours picks how the curve treats colour: per channel, or through a norm (luminance, max RGB, average, sum, norm, power) that keeps hue.
 - **Kinematic**: an ACES 1.0 tone curve (Narkowicz's fit) with a luminance-adaptive shoulder taken from JzAzBz lightness.
 - **Dynamic**: the same, with the ACES RRT+ODT fit (Hill's BakingLab fit).
 - **Cinematic DRT** (the default): a display rendering in Oklab. It works on a vector norm of lightness and chroma, compresses chroma before the tone curve, and sends highlights to white. **Contrast** applies to this method only.
 
-The scene methods share Highlight gain, Shadow correction (not in Cinematic DRT), Saturation boost, Balance saturation, Highlight hue/sat and Highlight roll-off. The **Gamut and options** section holds the gamut compression (smoothness, purity boost, and a threshold and limit for cyan, magenta and yellow), the colour space whose luminance weights the module uses, and the **Default method** that Use Base Curve and Reset start from. A **Colour look** (natural, portrait, vibrant, nature, blue sky, soft warm, soft, deep cool, authentic cinema, bright atmosphere) is a 3×3 matrix with its own opacity, in every method.
+The scene methods share sliders under Workflow mode: Highlights (the gain before tone mapping), Shadows (not in Cinematic DRT), Saturation, Balance (saturation between shadows and highlights), Hue/sat (highlight hue and saturation) and Roll-off (highlight desaturation). The **Gamut and options** section holds the gamut compression (smoothness, purity boost, and a threshold and limit for cyan, magenta and yellow), the colour space whose luminance weights the module uses, and the **Default method** that Use Base Curve and Reset start from. A **Colour look** (Natural, Portrait, Vibrant, Nature, Blue sky, Soft warm, Soft, Deep cool, Authentic cinema or Bright atmosphere) is a 3×3 matrix with its own opacity, in every method.
 
 ## The curve
 
@@ -25,23 +25,24 @@ The graph shows the curve the photo renders with:
 
 - Drag a node to move it. Drag on empty space to add one, or Ctrl+click on the curve. A curve holds up to 20 nodes.
 - Dragging a node past its neighbour deletes it. Right-click deletes a node, or puts an end node back in its corner.
-- Double-click resets the curve.
-- With a node selected, the wheel and the arrow keys move it (Shift ×10, Ctrl ×0.1).
-- **Scale for graph** stretches the shadows on a log scale. **Node sliders** shows the selected node's x and y as sliders.
+- Double-click resets the curve: to a straight line in a scene method, and in Display to the camera's preset curve, or its maker's when the camera has none.
+- Shift+wheel moves the node under the pointer.
+- With the Accessibility extension's **Keyboard canvas editing** on, the graph also takes focus, as core's tone curve does. Its keys are the core curves' keys. The arrow keys move the selected node (Shift ×10, Ctrl ×0.1). **Page Up** and **Page Down** select the next or previous node, and **Home** and **End** the first or last. **Enter** adds a node on the curve after the selected one, and **Delete** removes it or puts an end node back in its corner. With it off, the graph takes no keys, and the arrow keys keep stepping through photos.
+- **Graph scale**, under the graph, stretches the shadows on a log scale. **Node sliders** shows the selected node's x and y as sliders.
 
 **Auto curve** builds a curve from the histogram of the camera's embedded JPEG: 5 nodes in the scene methods, 7 in Display. **Bright scene** does the same for high-key scenes. Both need a RAW with an embedded preview.
 
-**Pick luminance** marks the luminance of a point or a dragged area on the graph, so you can see which node acts on it. **Adjust on image** lets you hover the photo and turn the wheel to raise or lower the curve where that pixel sits. It moves the nearest node, or adds one. Ctrl+wheel still zooms and Space still pans, and Esc ends it.
+**Pick luminance** marks the luminance of a point or a dragged area on the graph, so you can see which node acts on it. **Adjust on image** lets you hover the photo and turn the wheel to raise or lower the curve where that pixel sits. It moves the nearest node, or adds one, and a readout beside the pointer shows how far the curve lifts or lowers that pixel, in percent of the range. Ctrl+wheel still zooms and Space still pans, and Esc ends it.
 
-The **Presets** menu lists the module's 18 maker curves. When the photo's camera matches one, it also lists that camera's own curve (14 cameras). Applying one switches to Display, as the original does.
+The **Presets** menu lists the module's 18 maker curves. When the photo's camera matches one, it also lists that camera's own curve (14 cameras). Applying one switches to Display and writes the whole preset, as the original does: it also sets the colour space to sRGB (Rec.709) and every gamut threshold and limit to 0. Those values stay if you then switch to a scene method. Reset, and Use Base Curve, start from the **Default method** and write Rec.2020 and the gamut defaults instead. When the Default method is Display, they also write the curve of the camera's preset, or its maker's when the camera has none, in the Display method.
 
 ## Exposure fusion
 
-**Fusion** blends two or three copies of the photo, each pushed by **Exposure shift** stops, with Mertens' weights (well-exposedness, saturation and local contrast) over a Laplacian pyramid of up to 8 levels. **Exposure bias** sets whether the copies go up, down or both ways. The curve is applied to every copy before the blend, and the method after it.
+**Fusion** blends two or three copies of the photo, each pushed by **Shift** stops, with Mertens' weights (well-exposedness, saturation and local contrast) over a Laplacian pyramid of up to 8 levels. **Bias** sets whether the copies go up, down or both ways. The curve is applied to every copy before the blend, and the method after it.
 
 ## Older processing
 
-On process version 1, Safelight applies its own shoulder before any display transform, so Base Curve receives highlights already compressed. The panel says so. Re-render the photo with the current processing for the module's own rendering.
+On process version 1, Safelight applies its own shoulder before any display transform, so Base Curve receives highlights already compressed. The panel shows an **Older processing** badge. Re-render the photo with the current processing for the module's own rendering.
 
 ## Differences from the original module
 
@@ -74,6 +75,7 @@ On process version 1, Safelight applies its own shoulder before any display tran
 | Fusion draws | 19 at most (2 × levels + 3), each with 51 or fewer texture reads |
 | Fusion memory | none extra: the pyramid lives in the two pass targets Safelight already allocates (94 % and 75 % full) |
 | Fusion at 4096×2731 | about 1.8 G texture reads a frame, estimated at 25 to 35 ms on a desktop GPU and several times that on an integrated one |
+| Fusion's first build | once, the first time fusion is turned on: about 3 s on Direct3D 11 with an RTX 4070 Ti, longer on slower machines. The photo keeps its last frame until the build is done |
 
 Only edits that reach the fusion pre-pass rerun it: the curve, Preserve colours and the fusion settings. Method, look and gamut edits reuse the fused result.
 

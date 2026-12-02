@@ -20,15 +20,28 @@ export const readBag = (bag: Readonly<Record<string, unknown>>): BaseCurveParams
 /** `patch` as bag entries: held to the hard ranges, by qualified key. */
 export const toBag = (patch: Patch): Record<string, unknown> => qualify(BASE_CURVE_ID, withinRange(BASE_CURVE_PARAMS, patch));
 
+/** The bag entries of `patch` whose value differs from what the bag already reads as. A missing key reads as its
+ *  default, and History lists any key a step writes, so writing every node of the curve, or a value a photo
+ *  already holds, would list unchanged nodes and settings as changes. */
+export function changedBag(bag: Readonly<Record<string, unknown>>, patch: Patch): Record<string, unknown> {
+  const now = readBag(bag);
+  const out: Record<string, number | boolean> = {};
+  for (const [key, value] of Object.entries(withinRange(BASE_CURVE_PARAMS, patch))) {
+    if (value !== undefined && value !== now[key as keyof BaseCurveParams]) out[key] = value;
+  }
+  return qualify(BASE_CURVE_ID, out);
+}
+
 export const CURVE_DEFAULTS: BaseCurveParams = defaults(BASE_CURVE_PARAMS);
 
 /** The default methods "Use Base Curve" and Reset start from: upstream's three scene workflows and, standing in
  *  for darktable's display-referred workflow, the display method with the camera's curve. */
+/** In the Workflow mode menu's order. */
 export const DEFAULT_METHODS = [
+  { value: "display", label: "Display", mode: DISPLAY },
   { value: "kinematic", label: "Kinematic", mode: 1 },
   { value: "dynamic", label: "Dynamic", mode: 2 },
   { value: "cinematic", label: "Cinematic DRT", mode: 3 },
-  { value: "display", label: "Display (camera curve)", mode: DISPLAY },
 ] as const;
 
 export type DefaultMethod = (typeof DEFAULT_METHODS)[number]["value"];

@@ -25,14 +25,14 @@ import {
   type SceneFrame,
 } from "./capture";
 import { HOVER_STEP, correctionPercent, formatCorrection, hoverAdjust } from "./hover-model";
-import { readBag, toBag } from "./model";
+import { changedBag, readBag } from "./model";
 import { nodeFields, readNodes } from "./nodes";
-import { COMMIT_DELAY_MS, createCommitter, createWheelAccumulator } from "./schedule";
+import { COMMIT_DELAY_MS, createCommitter } from "./schedule";
 import { store, type ViewGeometry } from "./store";
 
 /** How long the view and the edits upstream of the transform stay quiet before a stale frame is read again. */
 export const CAPTURE_SETTLE_MS = 250;
-export const SCROLL_LABEL = "Base Curve scroll";
+export const SCROLL_LABEL = "Curve";
 const REC2020 = { encoding: "linear", primaries: "rec2020" } as const;
 
 const sceneCache = createSceneCache();
@@ -190,13 +190,15 @@ function PickTool(_props: { rect: OverlayRect2 }): ReactElement {
     { "data-testid": "bc-pick", style, onPointerDown, onPointerMove, onPointerUp, onLostPointerCapture: () => ((start.current = null), setBox(null)) },
     area
       ? h("div", {
+          "data-testid": "bc-pick-area",
           style: {
             position: "absolute",
             left: Math.min(area.x0, area.x1),
             top: Math.min(area.y0, area.y1),
             width: Math.abs(area.x1 - area.x0),
             height: Math.abs(area.y1 - area.y0),
-            border: "1px dashed rgb(255, 170, 60)",
+            // The graph's pick line takes the same colour.
+            border: `1px dashed ${host.ui.tokens.warning}`,
             pointerEvents: "none",
           },
         })
@@ -206,13 +208,13 @@ function PickTool(_props: { rect: OverlayRect2 }): ReactElement {
 
 function HoverTool(_props: { rect: OverlayRect2 }): ReactElement {
   const host = api();
-  const { useEffect, useRef } = host.react;
+  const { useEffect, useRef, useState } = host.react;
   const dev = host.stores.useDevelopStore;
   const ui = store();
   const cursor = ui((s) => s.cursor);
   const bag = dev((s) => s.paramBag);
   const ref = useRef<HTMLDivElement | null>(null);
-  const wheel = useRef(createWheelAccumulator()).current;
+  const [wheel] = useState(() => host.develop.createWheelSteps());
   const edited = useRef(false);
   const committer = useRef(
     createCommitter(() => {
@@ -240,7 +242,7 @@ function HoverTool(_props: { rect: OverlayRect2 }): ReactElement {
         const p = readBag(dev.getState().paramBag);
         const edit = hoverAdjust(readNodes(p), p.curve_type, at.abscissa, Math.sign(steps) * HOVER_STEP, store().getState().graphScale);
         if (!edit) break;
-        dev.getState().setDynParams(toBag(nodeFields(edit.nodes)));
+        dev.getState().setDynParams(changedBag(dev.getState().paramBag, nodeFields(edit.nodes)));
         store().getState().setSelected(edit.selected);
         edited.current = true;
       }
@@ -273,15 +275,15 @@ function HoverTool(_props: { rect: OverlayRect2 }): ReactElement {
               top: cursor.local.y + 14,
               padding: "1px 5px",
               borderRadius: 3,
-              fontSize: 10,
-              fontFamily: "sans-serif",
-              background: "rgba(0, 0, 0, 0.8)",
-              color: "rgb(255, 255, 255)",
+              background: host.ui.tokens.surface1,
+              color: host.ui.tokens.textPrimary,
+              border: `1px solid ${host.ui.tokens.borderSubtle}`,
+              boxShadow: host.ui.tokens.shadowOverlay,
               pointerEvents: "none",
               whiteSpace: "nowrap",
             },
           },
-          text,
+          h(host.ui.Text, { size: "xs" }, text),
         )
       : null,
   );
