@@ -8,10 +8,8 @@ import {
   FUSION_SCENE_TIP,
   FUSION_SELECT,
   GAMUT_TIP,
-  GRAPH_KEYS_TIP,
   GRAPH_SCALE,
   GRAPH_SCALE_TIP,
-  GRAPH_TIP,
   LOOK_SELECT,
   NODE_TIPS,
   PRESERVE_SELECT,
@@ -88,15 +86,6 @@ describe("the tooltips and menu labels", () => {
       expect(tip).not.toMatch(/does not perform HDR blending|nor exposure/);
       expect(tip).toMatch(/Shift/);
     }
-  });
-
-  it("describe the graph plainly, with Shift+wheel and the core curves' keys", () => {
-    expect(GRAPH_TIP).not.toMatch(/Abscissa|ordinate/);
-    expect(GRAPH_TIP).toMatch(/Shift\+wheel/);
-    expect(GRAPH_KEYS_TIP).toMatch(/Page Up/);
-    expect(GRAPH_KEYS_TIP).toMatch(/Enter/);
-    expect(GRAPH_KEYS_TIP).toMatch(/Delete/);
-    expect(GRAPH_KEYS_TIP).not.toMatch(/\[|\]/);
   });
 });
 

@@ -6,7 +6,7 @@
 // and each slider's soft range and display format. A slider shows
 // `stored * scale + offset`, as bauhaus does with its factor and offset.
 
-import { COLOUR_LOOKS, COLOUR_SPACES, FUSION_OPTIONS, PRESERVE_COLOURS, WORKFLOW_MODES, type BaseCurveParams } from "../params";
+import { COLOUR_LOOKS, COLOUR_SPACES, FUSION_OPTIONS, PRESERVE_COLOURS, WORKFLOW_MODES, lookLabel, sentence, type BaseCurveParams } from "../params";
 
 export type SliderKey =
   | "look_opacity"
@@ -191,8 +191,6 @@ export interface SelectSpec {
   readonly options: readonly string[];
 }
 
-const sentence = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
-
 export const PRESERVE_SELECT: SelectSpec = {
   key: "preserve_colors",
   label: "Preserve colours",
@@ -206,9 +204,6 @@ export const WORKFLOW_SELECT: SelectSpec = {
   tip: "Sets the tone-mapping method applied after the curve.",
   options: WORKFLOW_MODES.map(sentence),
 };
-
-/** Upstream's "natural look" is the one look named with a suffix; the menu names it as the others are named. */
-const lookLabel = (look: string): string => sentence(look === "natural look" ? "natural" : look);
 
 export const LOOK_SELECT: SelectSpec = {
   key: "color_look",
@@ -250,14 +245,6 @@ export const GRAPH_SCALE_TIP = "Sets the graph's log scale: 0 is linear, and hig
 
 /** The Graph scale slider's range and step: a view setting, kept to the value box's five characters. */
 export const GRAPH_SCALE = { min: 0, max: 40, step: 0.1 } as const;
-
-export const GRAPH_TIP =
-  "Input across, output up, on the RGB channels.\nDrag a node to move it, drag on empty space to add one, Ctrl+click to add one on the curve, Shift+wheel to move a node, right-click to delete a node, double-click to reset the curve.";
-
-/** What the graph's keys do, added to its tooltip while Keyboard canvas editing is on. The keys are the core's
- *  node curves' (CurveEditor, NodeCurveEditor). */
-export const GRAPH_KEYS_TIP =
-  "Focused: the arrow keys move the selected node (Shift ×10, Ctrl ×0.1), Page Up and Page Down select the next or previous node, Home and End the first or last, Enter adds a node and Delete removes one.";
 
 export const BUTTON_TIPS = {
   auto: "Calculates a curve automatically from the camera's embedded preview: 5 nodes, or 7 in Display.",

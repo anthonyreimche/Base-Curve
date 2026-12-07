@@ -1,7 +1,7 @@
 {
   "id": "base-curve",
   "name": "Base Curve",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Christian Bouhon's base curve as a display transform: a curve you draw, four tone-mapping methods, exposure fusion, colour looks and gamut compression.",
   "author": "Anthony Reimche",
   "main": "dist/index.js",
@@ -9,5 +9,5 @@
   "categories": ["Looks", "Tone"],
   "keywords": ["tone-mapper", "display-transform", "base-curve", "curve", "exposure-fusion", "aces", "oklab"],
   "repository": "anthonyreimche/Base-Curve",
-  "minAppVersion": "3.2.9"
+  "minAppVersion": "3.2.10"
 }

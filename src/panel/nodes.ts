@@ -20,6 +20,18 @@ export function nodeFields(nodes: readonly Node[]): Partial<BaseCurveParams> {
 /** The first node_count nodes of `p`. */
 export const readNodes = (p: BaseCurveParams): Node[] => curveNodes(p);
 
+const percentOf = (v: number): string => `${Number((v * 100).toFixed(1))}%`;
+
+/** What a step that rewrote the curve says in History: how many nodes it has. */
+export const nodesDetail = (p: BaseCurveParams): string => `${p.node_count} nodes`;
+
+/** What a step that moved node k says in History, in the percents its sliders show. */
+export function nodeDetail(p: BaseCurveParams, k: number, axis?: "x" | "y"): string {
+  const [x, y] = readNodes(p)[k];
+  if (axis) return `Node ${k + 1} ${axis} ${percentOf(axis === "x" ? x : y)}`;
+  return `Node ${k + 1}: x ${percentOf(x)}, y ${percentOf(y)}`;
+}
+
 /** The identity curve a scene mode starts from (L844-848): a cubic spline through (0, 0), (0.5, 0.5), (1, 1). */
 export const IDENTITY_NODES: readonly Node[] = [[0, 0], [0.5, 0.5], [1, 1]];
 

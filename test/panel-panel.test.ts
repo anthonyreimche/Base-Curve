@@ -242,7 +242,7 @@ describe("sliders", () => {
     expect(p().highlight_gain).toBeCloseTo(1.3, 9);
     expect(rig.commits).toEqual([]);
     fireEvent.mouseUp(slider("Highlights"));
-    expect(rig.commits).toEqual(["Highlights"]);
+    expect(rig.commits).toEqual(["Base Curve highlights"]);
   });
 
   it("name each step after the slider that wrote it", () => {
@@ -257,7 +257,7 @@ describe("sliders", () => {
       fireEvent.doubleClick(slider(n));
       fireEvent.mouseUp(slider(n));
     }
-    expect([...new Set(rig.commits)].sort()).toEqual([...names].sort());
+    expect([...new Set(rig.commits)].sort()).toEqual(names.map((n) => `Base Curve ${n.charAt(0).toLowerCase()}${n.slice(1)}`).sort());
   });
 
   it("show the percent scalings: gain from 100 %, contrast from 400, look opacity as is", () => {
@@ -277,7 +277,7 @@ describe("sliders", () => {
     expect(p().ucs_saturation_balance).toBeCloseTo(0.2, 9);
     fireEvent.doubleClick(slider("Bias"));
     expect(p().exposure_bias).toBe(1);
-    expect(rig.commits).toEqual(["Shadows", "Balance", "Bias"]);
+    expect(rig.commits).toEqual(["Base Curve shadows", "Base Curve balance", "Base Curve bias"]);
   });
 
   it("name the methods as the Workflow mode menu does, never by number, and carry no colour-science jargon", () => {
@@ -296,7 +296,7 @@ describe("sliders", () => {
     fireEvent.change(field("Highlights"), { target: { value: "400" } });
     fireEvent.blur(field("Highlights"));
     expect(p().highlight_gain).toBe(2);
-    expect(rig.commits).toEqual(["Highlights", "Highlights"]);
+    expect(rig.commits).toEqual(["Base Curve highlights", "Base Curve highlights"]);
   });
 
   it("show their value snapped to the step, not past it", () => {
@@ -339,7 +339,7 @@ describe("switching the workflow mode", () => {
     choose("Workflow mode", "Kinematic");
     expect(p()).toMatchObject({ workflow_mode: 1, preserve_colors: 0, shadow_lift: 1, highlight_gain: 1, color_look: 0, look_opacity: 1, node_count: 3 });
     expect(readNodes(p())).toEqual([[0, 0], [0.5, 0.5], [1, 1]]);
-    expect(rig.commits).toEqual(["Workflow mode"]);
+    expect(rig.commits).toEqual(["Base Curve workflow mode"]);
     expect(querySelect("Preserve colours")).toBeNull();
   });
 
@@ -388,7 +388,7 @@ describe("switching the workflow mode", () => {
     choose("Colour look", "Neutral");
     choose("Colour look", "Soft");
     expect(p().look_opacity).toBeCloseTo(0.4, 9);
-    expect(rig.commits.filter((c) => c === "Colour look")).toHaveLength(3);
+    expect(rig.commits.filter((c) => c === "Base Curve colour look")).toHaveLength(3);
   });
 
   it("changes the colour space, preserve colours and fusion as one step each", () => {
@@ -397,7 +397,7 @@ describe("switching the workflow mode", () => {
     expect(p().preserve_colors).toBe(2);
     choose("Fusion", "Three exposures");
     expect(p().exposure_fusion).toBe(2);
-    expect(rig.commits).toEqual(["Preserve colours", "Fusion"]);
+    expect(rig.commits).toEqual(["Base Curve preserve colours", "Base Curve fusion"]);
   });
 });
 
@@ -516,7 +516,7 @@ describe("the presets menu", () => {
       use_rolloff: 0,
     });
     expect(readNodes(p())[1][0]).toBeCloseTo(CAMERA_PRESETS[3].nodes[1][0], 9);
-    expect(rig.commits).toEqual(["Preset: Nikon D7200"]);
+    expect(rig.commits).toEqual(["Base Curve preset: Nikon D7200"]);
     expect(select("Workflow mode").value).toBe("0");
   });
 
@@ -524,7 +524,7 @@ describe("the presets menu", () => {
     mount();
     pickPreset("Neutral");
     expect(p()).toMatchObject({ node_count: 6, workflow_mode: 0, preserve_colors: 1 });
-    expect(rig.commits).toEqual(["Preset: Neutral"]);
+    expect(rig.commits).toEqual(["Base Curve preset: Neutral"]);
   });
 
   // The README says so: a preset is upstream's whole struct, and a scene method taken after it keeps its
@@ -557,7 +557,7 @@ describe("the automatic curve", () => {
     stubDecode();
     mount({ preview: blob() });
     await act(async () => fireEvent.click(button("Auto curve")));
-    await waitFor(() => expect(rig.commits).toEqual(["Auto curve"]));
+    await waitFor(() => expect(rig.commits).toEqual(["Base Curve auto curve"]));
     expect(p()).toMatchObject({ node_count: 5, curve_type: 2 });
     const n = readNodes(p());
     expect(n[0]).toEqual([0, 0]);
@@ -570,7 +570,7 @@ describe("the automatic curve", () => {
     mount({ preview: blob(), bag: mode(0) });
     await waitFor(() => expect(button("Auto curve").disabled).toBe(false));
     await act(async () => fireEvent.click(button("Bright scene")));
-    await waitFor(() => expect(rig.commits).toEqual(["Bright scene"]));
+    await waitFor(() => expect(rig.commits).toEqual(["Base Curve bright scene"]));
     expect(p()).toMatchObject({ node_count: 7, curve_type: 2 });
   });
 
@@ -733,7 +733,7 @@ describe("the node sliders", () => {
     fireEvent.change(slider("Node y"), { target: { value: "70" } });
     fireEvent.mouseUp(slider("Node y"));
     expect(readNodes(p())[1][1]).toBeCloseTo(0.7, 9);
-    expect(rig.commits).toEqual(["Node x", "Node y"]);
+    expect(rig.commits).toEqual(["Base Curve node x", "Base Curve node y"]);
   });
 
   it("follow the node last selected when none is", () => {

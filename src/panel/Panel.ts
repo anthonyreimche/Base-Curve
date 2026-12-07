@@ -49,7 +49,9 @@ import {
   type DefaultMethod,
   type Patch,
 } from "./model";
-import { nodeFields, readNodes } from "./nodes";
+import { historyLabel } from "./history";
+import { nodeDetail, nodeFields, nodesDetail, readNodes } from "./nodes";
+import { WORKFLOW_MODES, sentence } from "../params";
 import { CAMERA_PRESETS, MAKER_PRESETS, presetLabel, presetListed, presetParams, type CameraNames, type PresetRow } from "./presets";
 import { store } from "./store";
 
@@ -96,12 +98,15 @@ function defaultMethod(): DefaultMethod {
   return isDefaultMethod(stored) ? stored : FALLBACK_METHOD;
 }
 
+/** The workflow method the open photo is on, in the menu's words, once its params are written. */
+const methodName = (): string => sentence(WORKFLOW_MODES[readBag(api().stores.useDevelopStore.getState().paramBag).workflow_mode]);
+
 /** "Use Base Curve": the photo takes this transform, with the values of the default method, as one step. */
 function choose(): void {
   const dev = api().stores.useDevelopStore.getState();
   dev.setParam("displayTransform", BASE_CURVE_ID);
   dev.setDynParams(changedBag(dev.paramBag, methodDefaults(defaultMethod(), cameraNow())));
-  void dev.commitEdit("Display transform");
+  void dev.commitEdit("Display transform", { detail: methodName() });
 }
 
 /** Resets the open photo's transform to the default method's values (PanelContribution.onReset). */
@@ -111,7 +116,7 @@ export function resetActive(): void {
   if (host.pipelines.effectiveId(dev.params.displayTransform) !== BASE_CURVE_ID) return;
   dev.setDynParams(changedBag(dev.paramBag, methodDefaults(defaultMethod(), cameraNow())));
   store().getState().setSelected(-1);
-  void dev.commitEdit(`Reset ${PANEL_TITLE}`);
+  void dev.commitEdit(`Reset ${PANEL_TITLE}`, { detail: methodName() });
 }
 
 function Inactive(): ReactElement {
@@ -179,11 +184,11 @@ function Body({ processVersion }: { processVersion: number | undefined }): React
 
   const read = () => readBag(scope.getParams());
   /** A menu, a button or a preset: written and committed at once, coupled from the params as they are. */
-  const put = (patch: Patch, label: string, coupled = true) => {
+  const put = (patch: Patch, label: string, detail: string, coupled = true) => {
     const c = coupled ? couple(read(), patch, lookPicked.current) : { patch, lookPicked: lookPicked.current };
     lookPicked.current = c.lookPicked;
     scope.setParams(changedBag(scope.getParams(), c.patch));
-    scope.commit(label);
+    scope.commit(historyLabel(label), { detail });
   };
 
   const runAuto = async (highKey: boolean) => {
@@ -206,7 +211,7 @@ function Body({ processVersion }: { processVersion: number | undefined }): React
     const now = dev.getState();
     now.setDynParams(changedBag(now.paramBag, autoCurveParams(histogramFromRgba(rgba.data), readBag(now.paramBag).workflow_mode === 0, highKey)));
     ui.getState().setSelected(-1);
-    void now.commitEdit(highKey ? AUTO_LABELS.bright : AUTO_LABELS.auto);
+    void now.commitEdit(historyLabel(highKey ? AUTO_LABELS.bright : AUTO_LABELS.auto), { detail: nodesDetail(readBag(dev.getState().paramBag)) });
   };
 
   const slider = (key: SliderKey): ReactNode => {
@@ -223,7 +228,7 @@ function Body({ processVersion }: { processVersion: number | undefined }): React
       step: spec.step,
       defaultValue: displayOf(spec, sliderReset(key, p)),
       onChange: (shownValue: number) => scope.setParams(toBag({ [key]: storedOf(spec, shownValue) })),
-      onCommit: () => scope.commit(spec.short),
+      onCommit: () => scope.commit(historyLabel(spec.short)),
     });
   };
 
@@ -236,7 +241,7 @@ function Body({ processVersion }: { processVersion: number | undefined }): React
         title: tip,
         value: String(value),
         options: spec.options.map((label, i) => ({ value: String(i), label })),
-        onChange: (s: string) => put({ [spec.key]: Number(s) }, spec.label),
+        onChange: (s: string) => put({ [spec.key]: Number(s) }, spec.label, spec.options[Number(s)]),
       }),
     );
 
@@ -259,7 +264,7 @@ function Body({ processVersion }: { processVersion: number | undefined }): React
         )?.[1];
         if (!row) return;
         lookPicked.current = false;
-        put(presetParams(row), `Preset: ${presetLabel(row)}`, false);
+        put(presetParams(row), `Preset: ${presetLabel(row)}`, `${row.nodes.length} nodes`, false);
       },
     });
   };
@@ -306,7 +311,7 @@ function Body({ processVersion }: { processVersion: number | undefined }): React
           scope.setParams(changedBag(scope.getParams(), nodeFields(setNode(readNodes(read()), k, a, shownValue / 100).nodes)));
           ui.getState().setSelected(k);
         },
-        onCommit: () => scope.commit(label),
+        onCommit: () => scope.commit(historyLabel(label), { detail: nodeDetail(readBag(scope.getParams()), k, a) }),
       });
     return h(kit.Stack, { key: "node-sliders", gap: 2 }, axis("x", "Node x"), axis("y", "Node y"));
   };

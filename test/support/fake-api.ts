@@ -6,7 +6,9 @@
 // catalogue's photos (for the EXIF names), the embedded preview, the canvas
 // tool and the overlay geometry, a scene capture and the Develop module.
 // The Slider reproduces the core Slider's reset, value field and commit points
-// but not its pointer drag (a mouse-up stands in for the end of one).
+// but not its pointer drag (a mouse-up stands in for the end of one). The
+// NodeCurveEditor is a stand-in that keeps the props it was last rendered
+// with, so a test calls its gestures' callbacks as the core editor would.
 
 import * as React from "react";
 import { create, type StoreApi } from "zustand";
@@ -14,10 +16,12 @@ import type {
   BadgeProps,
   ButtonProps,
   CanvasTool,
+  CurvePoint,
   DevelopOverlayState,
   DevelopParams,
   FloatCaptureOptions,
   FloatFrame,
+  NodeCurveEditorProps,
   PanelContribution,
   ResolvedTokens,
   ParamScope,
@@ -62,7 +66,7 @@ export interface FakeDevelopState {
   previewParamBag: Record<string, unknown> | null;
   setParam(key: string, value: unknown): void;
   setDynParams(patch: Record<string, unknown>): void;
-  commitEdit(label: string): Promise<void>;
+  commitEdit(label: string, options?: { detail?: string }): Promise<void>;
 }
 
 const lookOf = (s: FakeDevelopState) => ({ params: s.params, paramBag: s.paramBag });
@@ -169,6 +173,8 @@ export interface Rig {
   develop: StoreApi<FakeDevelopState>;
   /** The labels of the commits that recorded a step, oldest first. */
   commits: string[];
+  /** The detail each recorded commit gave, in step with `commits`. */
+  details: (string | undefined)[];
   captures: FloatCaptureOptions[];
   pipelines: PipelineContribution[];
   panels: PanelContribution[];
@@ -194,8 +200,8 @@ export interface Rig {
   catalogSelects: { count: number };
   /** The Preferences default a photo without a pick follows. */
   defaultTransform: StoreApi<{ activeId: string }>;
-  /** Accessibility ▸ Keyboard canvas editing, as useKeyboardCanvasEditing reads it. */
-  keyboard: StoreApi<{ canvasEditing: boolean }>;
+  /** The props the curve graph last rendered the NodeCurveEditor with. */
+  graph(): NodeCurveEditorProps<CurvePoint>;
 }
 
 export interface RigOptions {
@@ -216,8 +222,6 @@ export interface RigOptions {
   notify?: "missing";
   /** The pointer mapping framePoint does; the identity by default. */
   framePoint?: (clientX: number, clientY: number) => { x: number; y: number };
-  /** Accessibility ▸ Keyboard canvas editing; on here, since most graph tests drive the keys. */
-  keyboardCanvasEditing?: boolean;
 }
 
 export const RECT = { x: 0, y: 0, w: 400, h: 300 };
@@ -290,6 +294,7 @@ function wheelStepsStandIn(): WheelSteps {
 
 export function fakeApi(o: RigOptions = {}): Rig {
   const commits: string[] = [];
+  const details: (string | undefined)[] = [];
   const captures: FloatCaptureOptions[] = [];
   const pipelines: PipelineContribution[] = [];
   const panels: PanelContribution[] = [];
@@ -306,11 +311,12 @@ export function fakeApi(o: RigOptions = {}): Rig {
     previewParamBag: null,
     setParam: (key, value) => set((s) => ({ params: { ...s.params, [key]: value } as DevelopParams })),
     setDynParams: (patch) => set((s) => ({ paramBag: { ...s.paramBag, ...patch } })),
-    commitEdit: async (label) => {
+    commitEdit: async (label, options) => {
       const now = lookOf(get());
       if (!get().photoId || same(now, committed)) return;
       committed = now;
       commits.push(label);
+      details.push(options?.detail);
     },
   }));
   let committed = lookOf(develop.getState());
@@ -323,7 +329,6 @@ export function fakeApi(o: RigOptions = {}): Rig {
   const catalogSelects = { count: 0 };
   const uiStore = create<{ activeModule: string }>()(() => ({ activeModule: "develop" }));
   const defaultTransform = create<{ activeId: string }>()(() => ({ activeId: o.defaultTransform ?? BUILT_IN_TRANSFORM }));
-  const keyboard = create<{ canvasEditing: boolean }>()(() => ({ canvasEditing: o.keyboardCanvasEditing ?? true }));
   const overlay = create<DevelopOverlayState>()(() => ({
     rect: RECT,
     imageRect: RECT,
@@ -337,13 +342,18 @@ export function fakeApi(o: RigOptions = {}): Rig {
     zoomScale: 1,
   }));
   const held = create<{ tool: CanvasTool | null }>()(() => ({ tool: null }));
+  let graphProps: NodeCurveEditorProps<CurvePoint> | null = null;
+  const NodeCurveEditor = (props: NodeCurveEditorProps<CurvePoint>) => {
+    graphProps = props;
+    return e("div", { role: "application", "aria-label": props.label, "data-kit": "node-curve-editor" });
+  };
   const registered = (id: string): boolean => id === BUILT_IN_TRANSFORM || pipelines.some((c) => c.id === id);
   const bagScope = (): ParamScope => ({
     maskId: null,
     getParam: (key) => develop.getState().paramBag[key],
     getParams: () => develop.getState().paramBag,
     setParams: (patch) => develop.getState().setDynParams(patch),
-    commit: (label) => void develop.getState().commitEdit(label),
+    commit: (label, options) => void develop.getState().commitEdit(label, options),
   });
   const frame = o.frame;
   const preview = o.preview;
@@ -359,7 +369,7 @@ export function fakeApi(o: RigOptions = {}): Rig {
       set: (key: string, value: unknown) => void settings.set(key, value),
       onChange: () => () => undefined,
     },
-    components: { Slider },
+    components: { Slider, NodeCurveEditor },
     ui: {
       ...ui,
       useResolvedTokens: () => resolved((s) => s),
@@ -374,7 +384,6 @@ export function fakeApi(o: RigOptions = {}): Rig {
           }),
     },
     cursors: { labels: {}, resolve: (token: string) => token },
-    accessibility: { useKeyboardCanvasEditing: () => keyboard((s) => s.canvasEditing) },
     stores: { useDevelopStore: develop, usePipelineStore: defaultTransform, useCatalogStore: Object.assign(
         (selector: (s: FakePhotos) => unknown) => {
           catalogSelects.count++;
@@ -449,6 +458,7 @@ export function fakeApi(o: RigOptions = {}): Rig {
     api,
     develop,
     commits,
+    details,
     captures,
     pipelines,
     panels,
@@ -465,7 +475,10 @@ export function fakeApi(o: RigOptions = {}): Rig {
     wheelSteps,
     catalogSelects,
     defaultTransform,
-    keyboard,
+    graph: () => {
+      if (!graphProps) throw new Error("the curve graph hasn't rendered");
+      return graphProps;
+    },
   };
 }
 

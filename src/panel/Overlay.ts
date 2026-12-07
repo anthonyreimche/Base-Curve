@@ -25,14 +25,15 @@ import {
   type SceneFrame,
 } from "./capture";
 import { HOVER_STEP, correctionPercent, formatCorrection, hoverAdjust } from "./hover-model";
+import { historyLabel } from "./history";
 import { changedBag, readBag } from "./model";
-import { nodeFields, readNodes } from "./nodes";
+import { nodeFields, nodesDetail, readNodes } from "./nodes";
 import { COMMIT_DELAY_MS, createCommitter } from "./schedule";
 import { store, type ViewGeometry } from "./store";
 
 /** How long the view and the edits upstream of the transform stay quiet before a stale frame is read again. */
 export const CAPTURE_SETTLE_MS = 250;
-export const SCROLL_LABEL = "Curve";
+export const SCROLL_LABEL = historyLabel("Curve");
 const REC2020 = { encoding: "linear", primaries: "rec2020" } as const;
 
 const sceneCache = createSceneCache();
@@ -221,7 +222,7 @@ function HoverTool(_props: { rect: OverlayRect2 }): ReactElement {
       wheel.reset();
       if (!edited.current) return;
       edited.current = false;
-      void dev.getState().commitEdit(SCROLL_LABEL);
+      void dev.getState().commitEdit(SCROLL_LABEL, { detail: nodesDetail(readBag(dev.getState().paramBag)) });
     }, COMMIT_DELAY_MS),
   ).current;
   useEffect(() => () => committer.flush(), []);

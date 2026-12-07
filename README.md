@@ -1,6 +1,6 @@
 # Base Curve
 
-A Safelight extension that adds **Base Curve**, a display transform built on a curve you draw. It is a port of Christian Bouhon's base curve module (see Credits), which keeps the classic base curve and adds three scene-referred tone-mapping methods, exposure fusion, colour looks and gamut compression. The extension also adds a **Base Curve** panel in Develop to edit it. It needs Safelight 3.2.9 or later.
+A Safelight extension that adds **Base Curve**, a display transform built on a curve you draw. It is a port of Christian Bouhon's base curve module (see Credits), which keeps the classic base curve and adds three scene-referred tone-mapping methods, exposure fusion, colour looks and gamut compression. The extension also adds a **Base Curve** panel in Develop to edit it. It needs Safelight 3.2.10 or later.
 
 ## What it adds
 
@@ -24,7 +24,7 @@ The scene methods share sliders under Workflow mode: Highlights (the gain before
 The graph shows the curve the photo renders with:
 
 - Drag a node to move it. Drag on empty space to add one, or Ctrl+click on the curve. A curve holds up to 20 nodes.
-- Dragging a node past its neighbour deletes it. Right-click deletes a node, or puts an end node back in its corner.
+- Dragging a node past its neighbour deletes it. Right-click deletes a node, or puts an end node back in its corner. Ctrl+right-click puts a node back on the diagonal.
 - Double-click resets the curve: to a straight line in a scene method, and in Display to the camera's preset curve, or its maker's when the camera has none.
 - Shift+wheel moves the node under the pointer.
 - With the Accessibility extension's **Keyboard canvas editing** on, the graph also takes focus, as core's tone curve does. Its keys are the core curves' keys. The arrow keys move the selected node (Shift ×10, Ctrl ×0.1). **Page Up** and **Page Down** select the next or previous node, and **Home** and **End** the first or last. **Enter** adds a node on the curve after the selected one, and **Delete** removes it or puts an end node back in its corner. With it off, the graph takes no keys, and the arrow keys keep stepping through photos.

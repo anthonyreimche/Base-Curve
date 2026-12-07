@@ -235,7 +235,7 @@ describe("scroll on the image", () => {
     wheel(100);
     expect(readNodes(p())[1]).toEqual([0.5, expect.closeTo(0.504, 9)]);
     expect(rig.commits).toEqual([]);
-    await waitFor(() => expect(rig.commits).toEqual(["Curve"]));
+    await waitFor(() => expect(rig.commits).toEqual(["Base Curve curve"]));
     expect(HOVER_STEP).toBe(0.004);
   });
 
@@ -270,7 +270,7 @@ describe("scroll on the image", () => {
     expect(n[2][0]).toBeCloseTo(0.8, 6);
     expect(n[2][1]).toBeCloseTo(0.8 + 0.004, 3);
     for (let k = 1; k < n.length; k++) expect(n[k][0]).toBeGreaterThan(n[k - 1][0]);
-    await waitFor(() => expect(rig.commits).toEqual(["Curve"]));
+    await waitFor(() => expect(rig.commits).toEqual(["Base Curve curve"]));
   });
 
   it("leaves Ctrl+wheel to zoom, and a wheel with no reading under the pointer", async () => {

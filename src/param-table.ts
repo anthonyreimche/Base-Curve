@@ -6,10 +6,18 @@
 // them through withinRange. clampTo is the one place a number is clamped to
 // what upstream allows.
 
-import type { GlslType, UniformDeclaration, UniformValue } from "./safelight";
+import type { GlslType, ParamDisplay, UniformDeclaration, UniformValue } from "./safelight";
 
 export type ParamDef =
-  | { readonly type: "float" | "int"; readonly default: number; readonly min: number; readonly max: number; readonly label: string }
+  | {
+      readonly type: "float" | "int";
+      readonly default: number;
+      readonly min: number;
+      readonly max: number;
+      readonly label: string;
+      /** How the value reads where the panel shows it in other units than it is stored. */
+      readonly display?: ParamDisplay;
+    }
   | { readonly type: "bool"; readonly default: boolean; readonly label: string };
 
 export type ParamTable = Readonly<Record<string, ParamDef>>;
@@ -22,7 +30,14 @@ export function declarations(table: ParamTable): UniformDeclaration[] {
   return Object.entries(table).map(([key, d]): UniformDeclaration =>
     d.type === "bool"
       ? { key, glslType: "bool", default: d.default, label: d.label }
-      : { key, glslType: d.type, default: d.default, range: { min: d.min, max: d.max }, label: d.label },
+      : {
+          key,
+          glslType: d.type,
+          default: d.default,
+          range: { min: d.min, max: d.max },
+          label: d.label,
+          ...(d.display ? { display: d.display } : {}),
+        },
   );
 }
 
