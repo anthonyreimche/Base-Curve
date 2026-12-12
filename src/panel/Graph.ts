@@ -73,8 +73,10 @@ export function CurveGraph({ camera }: CurveGraphProps): ReactElement {
     scope.commit(historyLabel("Reset curve"), { detail: nodesDetail(readBag(scope.getParams())) });
   };
 
+  const t = host.i18n.useT();
+
   return h(host.components.NodeCurveEditor<CurvePoint>, {
-    label: "Base curve",
+    label: t("Base curve"),
     nodes: nodes.map(([x, y]) => ({ x, y })),
     aspect: 1,
     evaluate: (x: number) => clamp01(lookup(curve, x)),

@@ -202,6 +202,8 @@ export interface Rig {
   defaultTransform: StoreApi<{ activeId: string }>;
   /** The props the curve graph last rendered the NodeCurveEditor with. */
   graph(): NodeCurveEditorProps<CurvePoint>;
+  /** Every key the extension asked api.i18n for, in any language. */
+  asked: Set<string>;
 }
 
 export interface RigOptions {
@@ -222,6 +224,9 @@ export interface RigOptions {
   notify?: "missing";
   /** The pointer mapping framePoint does; the identity by default. */
   framePoint?: (clientX: number, clientY: number) => { x: number; y: number };
+  /** The app's language, and its messages by English key. */
+  language?: string;
+  messages?: Record<string, string>;
 }
 
 export const RECT = { x: 0, y: 0, w: 400, h: 300 };
@@ -292,7 +297,17 @@ function wheelStepsStandIn(): WheelSteps {
   };
 }
 
+/** Fills `{name}` placeholders the way core does; plural forms aren't needed here. */
+const fill = (text: string, values?: Readonly<Record<string, string | number>>): string =>
+  text.replace(/\{(\w+)\}/g, (token, name: string) => (values?.[name] === undefined ? token : String(values[name])));
+
 export function fakeApi(o: RigOptions = {}): Rig {
+  const language = o.language ?? "en";
+  const asked = new Set<string>();
+  const t = (key: string, values?: Readonly<Record<string, string | number>>): string => {
+    asked.add(key);
+    return fill(o.messages?.[key] ?? key, values);
+  };
   const commits: string[] = [];
   const details: (string | undefined)[] = [];
   const captures: FloatCaptureOptions[] = [];
@@ -364,6 +379,13 @@ export function fakeApi(o: RigOptions = {}): Rig {
     registerPipeline: (c: PipelineContribution) => void pipelines.push(c),
     registerPanel: (c: PanelContribution) => void panels.push(c),
     registerSlot: (c: SlotContribution) => void slots.push(c),
+    i18n: {
+      t,
+      useT: () => t,
+      language: () => language,
+      useLanguage: () => language,
+      onChange: () => () => {},
+    },
     settings: {
       get: <T,>(key: string, fallback: T): T => (settings.has(key) ? (settings.get(key) as T) : fallback),
       set: (key: string, value: unknown) => void settings.set(key, value),
@@ -479,6 +501,7 @@ export function fakeApi(o: RigOptions = {}): Rig {
       if (!graphProps) throw new Error("the curve graph hasn't rendered");
       return graphProps;
     },
+    asked,
   };
 }
 

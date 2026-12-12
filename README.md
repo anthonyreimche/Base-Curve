@@ -44,6 +44,10 @@ The **Presets** menu lists the module's 18 maker curves. When the photo's camera
 
 On process version 1, Safelight applies its own shoulder before any display transform, so Base Curve receives highlights already compressed. The panel shows an **Older processing** badge. Re-render the photo with the current processing for the module's own rendering.
 
+## Languages
+
+From 1.2.0, on Safelight 3.2.11 or newer, the panel and the transform's name in the display transform menu follow Safelight's language: English, French, German, Simplified Chinese and Traditional Chinese. The translations are in `locales/`, keyed by the English text. Undo's step names stay in English, because they are saved with the edit, and the camera presets keep their cameras' names.
+
 ## Differences from the original module
 
 - **Working space.** Safelight hands the transform linear Rec.709. Base Curve converts it to linear Rec.2020, the original's default working space, and uses that profile's matrices for luminance and JzAzBz. It returns Rec.709, sRGB-encoded with the sign kept.

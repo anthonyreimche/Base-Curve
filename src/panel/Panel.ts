@@ -121,7 +121,8 @@ export function resetActive(): void {
 
 function Inactive(): ReactElement {
   const ui = api().ui;
-  return h(ui.Row, { gap: 6, wrap: true, style: INSET }, h(ui.Button, { onClick: choose, title: INACTIVE_HINT }, "Use Base Curve"));
+  const t = api().i18n.useT();
+  return h(ui.Row, { gap: 6, wrap: true, style: INSET }, h(ui.Button, { onClick: choose, title: t(INACTIVE_HINT) }, t("Use Base Curve")));
 }
 
 export function BaseCurvePanel(): ReactElement {
@@ -150,13 +151,14 @@ export const NO_PREVIEW_NOTICE = "Couldn't read this photo's embedded preview, s
 /** Tells the person where the host can show a notice (Safelight 3.2.8 and later); older builds stay quiet. */
 function tell(message: string): void {
   const ui = api().ui;
-  if (typeof ui.notify === "function") ui.notify({ message, tone: "warning" });
+  if (typeof ui.notify === "function") ui.notify({ message: api().i18n.t(message), tone: "warning" });
 }
 
 function Body({ processVersion }: { processVersion: number | undefined }): ReactElement {
   const host = api();
   const { useEffect, useRef, useState } = host.react;
   const kit = host.ui;
+  const t = host.i18n.useT();
   const dev = host.stores.useDevelopStore;
   const scope = host.develop.useParamScope();
   const ui = store();
@@ -219,8 +221,8 @@ function Body({ processVersion }: { processVersion: number | undefined }): React
     const value = shown(displayOf(spec, p[key]), spec.step);
     return h(host.components.Slider, {
       key,
-      label: spec.short,
-      title: `${spec.label}${spec.unit ? ", in percent" : ""}. ${spec.tip}`,
+      label: t(spec.short),
+      title: t(spec.unit ? "{name}, in percent. {tip}" : "{name}. {tip}", { name: t(spec.label), tip: t(spec.tip) }),
       value,
       // A stored value past the soft range widens the slider to it, so it isn't pulled back.
       min: Math.min(spec.min, value),
@@ -228,6 +230,7 @@ function Body({ processVersion }: { processVersion: number | undefined }): React
       step: spec.step,
       defaultValue: displayOf(spec, sliderReset(key, p)),
       onChange: (shownValue: number) => scope.setParams(toBag({ [key]: storedOf(spec, shownValue) })),
+      // Undo's step names are stored with the edit, so they stay English.
       onCommit: () => scope.commit(historyLabel(spec.short)),
     });
   };
@@ -235,28 +238,35 @@ function Body({ processVersion }: { processVersion: number | undefined }): React
   const choice = (spec: SelectSpec, value: number, tip = spec.tip): ReactNode =>
     h(
       kit.Field,
-      { key: spec.key, label: spec.label },
+      { key: spec.key, label: t(spec.label) },
       h(kit.Select, {
-        ariaLabel: spec.label,
-        title: tip,
+        ariaLabel: t(spec.label),
+        title: t(tip),
         value: String(value),
-        options: spec.options.map((label, i) => ({ value: String(i), label })),
+        // The colour spaces are names.
+        options: spec.options.map((label, i) => ({ value: String(i), label: spec === SPACE_SELECT ? label : t(label) })),
         onChange: (s: string) => put({ [spec.key]: Number(s) }, spec.label, spec.options[Number(s)]),
       }),
     );
 
   const listed = (rows: readonly PresetRow[]) => rows.filter((r) => presetListed(r, camera.maker, camera.model));
+  /** A maker preset's name in the language in use; a camera's is its model's name. */
+  const makerLabel = (r: PresetRow): string => {
+    const label = presetLabel(r);
+    const like = /^(.+) like( alternate)?$/.exec(label);
+    return like ? t(like[2] ? "{maker} like alternate" : "{maker} like", { maker: like[1] }) : t(label);
+  };
   const presetMenu = (): ReactNode => {
-    const item = (kind: string, r: PresetRow) => ({ value: `${kind}:${r.name}`, label: presetLabel(r) });
+    const item = (kind: string, r: PresetRow, label: string) => ({ value: `${kind}:${r.name}`, label });
     const cameras = listed(CAMERA_PRESETS);
     return h(kit.Select, {
       key: "presets",
-      ariaLabel: "Presets",
-      placeholder: "Presets",
+      ariaLabel: t("Presets"),
+      placeholder: t("Presets"),
       value: "",
       groups: [
-        ...(cameras.length ? [{ title: "Camera", items: cameras.map((r) => item("camera", r)) }] : []),
-        { title: "Maker", items: MAKER_PRESETS.map((r) => item("maker", r)) },
+        ...(cameras.length ? [{ title: t("Camera"), items: cameras.map((r) => item("camera", r, presetLabel(r))) }] : []),
+        { title: t("Maker"), items: MAKER_PRESETS.map((r) => item("maker", r, makerLabel(r))) },
       ],
       onChange: (id: string) => {
         const row = [...CAMERA_PRESETS.map((r) => ["camera", r] as const), ...MAKER_PRESETS.map((r) => ["maker", r] as const)].find(
@@ -272,24 +282,24 @@ function Body({ processVersion }: { processVersion: number | undefined }): React
   // Known without reading the file: the API is there and the photo is a RAW.
   const previewApi = hasPreviewApi();
   const autoDisabled = !previewApi || !(photo && isRawName(photo.filename));
-  const autoTip = (tip: string) => (!previewApi ? BUTTON_TIPS.noApi : autoDisabled ? BUTTON_TIPS.noPreview : tip);
+  const autoTip = (tip: string) => t(!previewApi ? BUTTON_TIPS.noApi : autoDisabled ? BUTTON_TIPS.noPreview : tip);
   const toggleTool = (m: "pick" | "hover") => ui.getState().setMode(mode === m ? null : m);
   const tools = h(
     kit.Row,
     { key: "tools", gap: 4, wrap: true },
-    h(kit.Button, { size: "sm", disabled: autoDisabled, title: autoTip(BUTTON_TIPS.auto), onClick: () => void runAuto(false) }, AUTO_LABELS.auto),
-    h(kit.Button, { size: "sm", disabled: autoDisabled, title: autoTip(BUTTON_TIPS.bright), onClick: () => void runAuto(true) }, AUTO_LABELS.bright),
+    h(kit.Button, { size: "sm", disabled: autoDisabled, title: autoTip(BUTTON_TIPS.auto), onClick: () => void runAuto(false) }, t(AUTO_LABELS.auto)),
+    h(kit.Button, { size: "sm", disabled: autoDisabled, title: autoTip(BUTTON_TIPS.bright), onClick: () => void runAuto(true) }, t(AUTO_LABELS.bright)),
     h(
       kit.Button,
-      { size: "sm", active: mode === "pick", disabled: !canMeasure, title: canMeasure ? BUTTON_TIPS.pick : SCENE_UNSUPPORTED, onClick: () => toggleTool("pick") },
-      "Pick luminance",
+      { size: "sm", active: mode === "pick", disabled: !canMeasure, title: t(canMeasure ? BUTTON_TIPS.pick : SCENE_UNSUPPORTED), onClick: () => toggleTool("pick") },
+      t("Pick luminance"),
     ),
     h(
       kit.Button,
-      { size: "sm", active: mode === "hover", disabled: !canMeasure, title: canMeasure ? BUTTON_TIPS.hover : SCENE_UNSUPPORTED, onClick: () => toggleTool("hover") },
-      "Adjust on image",
+      { size: "sm", active: mode === "hover", disabled: !canMeasure, title: t(canMeasure ? BUTTON_TIPS.hover : SCENE_UNSUPPORTED), onClick: () => toggleTool("hover") },
+      t("Adjust on image"),
     ),
-    h(kit.Button, { size: "sm", active: slidersVisible, title: BUTTON_TIPS.nodes, onClick: () => ui.getState().setSlidersVisible(!slidersVisible) }, "Node sliders"),
+    h(kit.Button, { size: "sm", active: slidersVisible, title: t(BUTTON_TIPS.nodes), onClick: () => ui.getState().setSlidersVisible(!slidersVisible) }, t("Node sliders")),
   );
 
   const nodeSliders = (): ReactNode => {
@@ -300,8 +310,8 @@ function Body({ processVersion }: { processVersion: number | undefined }): React
     const axis = (a: "x" | "y", label: string) =>
       h(host.components.Slider, {
         key: a,
-        label,
-        title: `${label}, in percent. ${NODE_TIPS[a]}`,
+        label: t(label),
+        title: t("{name}, in percent. {tip}", { name: t(label), tip: t(NODE_TIPS[a]) }),
         value: shown(nodes[k][a === "x" ? 0 : 1] * 100, 0.1),
         min: 0,
         max: 100,
@@ -324,12 +334,12 @@ function Body({ processVersion }: { processVersion: number | undefined }): React
   const methodMenu = (): ReactNode =>
     h(
       kit.Field,
-      { key: "default-method", label: "Default method" },
+      { key: "default-method", label: t("Default method") },
       h(kit.Select, {
-        ariaLabel: "Default method",
-        title: DEFAULT_METHOD_TIP,
+        ariaLabel: t("Default method"),
+        title: t(DEFAULT_METHOD_TIP),
         value: defaultMethod(),
-        options: DEFAULT_METHODS.map((m) => ({ value: m.value, label: m.label })),
+        options: DEFAULT_METHODS.map((m) => ({ value: m.value, label: t(m.label) })),
         onChange: (s: string) => {
           host.settings.set(DEFAULT_METHOD_KEY, s);
           bump((n) => n + 1);
@@ -342,20 +352,20 @@ function Body({ processVersion }: { processVersion: number | undefined }): React
     kit.Section,
     {
       key: "gamut",
-      title: GAMUT_SECTION,
+      title: t(GAMUT_SECTION),
       right: h(
         kit.Button,
         {
           variant: "ghost",
           size: "sm",
-          title: GAMUT_TIP,
-          "aria-label": `${gamutOpen ? "Hide" : "Show"} ${GAMUT_SECTION.toLowerCase()}`,
+          title: t(GAMUT_TIP),
+          "aria-label": t(gamutOpen ? "Hide gamut and options" : "Show gamut and options"),
           onClick: () => {
             host.settings.set(GAMUT_OPEN_KEY, !gamutOpen);
             bump((n) => n + 1);
           },
         },
-        gamutOpen ? "Hide" : "Show",
+        t(gamutOpen ? "Hide" : "Show"),
       ),
     },
     gamutOpen
@@ -386,13 +396,13 @@ function Body({ processVersion }: { processVersion: number | undefined }): React
   return h(
     kit.Stack,
     { gap: 6, style: INSET },
-    (processVersion ?? 1) < 2 ? h("span", { key: "older", title: OLDER_PROCESSING }, h(kit.Badge, null, "Older processing")) : null,
+    (processVersion ?? 1) < 2 ? h("span", { key: "older", title: t(OLDER_PROCESSING) }, h(kit.Badge, null, t("Older processing"))) : null,
     presetMenu(),
     h(CurveGraph, { camera }),
     h(host.components.Slider, {
       key: "scale",
-      label: "Graph scale",
-      title: GRAPH_SCALE_TIP,
+      label: t("Graph scale"),
+      title: t(GRAPH_SCALE_TIP),
       value: shown(graphScale, GRAPH_SCALE.step),
       min: GRAPH_SCALE.min,
       max: GRAPH_SCALE.max,
